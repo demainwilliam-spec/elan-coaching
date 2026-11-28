@@ -4,12 +4,18 @@ namespace Tests\Feature;
 
 use App\Actions\BookCourse;
 use App\Actions\CancelBooking;
+use App\Actions\DeleteCourse;
+use App\Actions\UpdateCourse;
 use App\Enums\BookingStatus;
 use App\Mail\BookingPromoted;
 use App\Mail\BookingReceived;
+use App\Mail\BookingRemoved;
+use App\Mail\CourseCancelled;
+use App\Mail\CourseUpdated;
 use App\Models\Booking;
 use App\Models\Client;
 use App\Models\Course;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Mail;
 use Tests\TestCase;
@@ -264,6 +270,75 @@ class GuestBookingTest extends TestCase
         $this->actingAs($holder->client, 'client')
             ->get(route('account.show'))
             ->assertSee('+ Bob Martin, Claire Dupont');
+    }
+
+    // ---------- Mails (un par titulaire, jamais à un invité) ----------
+
+    public function test_cours_modifie_un_seul_mail_pour_le_groupe(): void
+    {
+        $holder = $this->makeGroupWithWaitingList();
+        $course = $holder->course;
+
+        (new UpdateCourse)->handle($course, [...$course->only(['title', 'location', 'starts_at', 'duration_minutes', 'capacity', 'description']), 'location' => 'Autre salle']);
+
+        // Alice (pour son groupe), Zoé et Yann : 3 mails, aucun pour Bob et Claire
+        Mail::assertQueued(CourseUpdated::class, 3);
+        Mail::assertQueued(CourseUpdated::class, function (CourseUpdated $mail) {
+            return $mail->hasTo('alice@test.be')
+                && str_contains($mail->render(), 'Vos places sont confirmées : vous, Bob Martin, Claire Dupont.');
+        });
+    }
+
+    public function test_cours_supprime_le_titulaire_est_prevenu_pour_ses_invites(): void
+    {
+        $holder = $this->makeGroupWithWaitingList();
+
+        $notified = (new DeleteCourse)->handle($holder->course, null);
+
+        $this->assertSame(3, $notified); // Alice, Zoé, Yann
+        Mail::assertQueued(CourseCancelled::class, function (CourseCancelled $mail) {
+            return $mail->hasTo('alice@test.be')
+                && str_contains($mail->render(), 'votre inscription et celles de Bob Martin et Claire Dupont');
+        });
+    }
+
+    public function test_le_coach_retire_un_invite_le_titulaire_est_prevenu(): void
+    {
+        $holder = $this->makeGroupWithWaitingList();
+        $bob = $holder->guests->firstWhere('first_name', 'Bob');
+
+        $this->actingAs(User::factory()->create(), 'web')
+            ->delete(route('coach.bookings.destroy', $bob))
+            ->assertSessionHas('status', fn (string $m) => str_contains($m, "Alice Dupont, qui l'avait ajouté(e), est prévenu(e)"));
+
+        Mail::assertQueued(BookingRemoved::class, function (BookingRemoved $mail) {
+            return $mail->hasTo('alice@test.be')
+                && str_contains($mail->render(), "l'inscription de Bob Martin, que vous aviez ajouté(e)");
+        });
+        $this->assertNotNull($holder->fresh()); // Alice garde sa place
+    }
+
+    public function test_le_coach_retire_le_titulaire_le_mail_dit_que_les_invites_restent(): void
+    {
+        $holder = $this->makeGroupWithWaitingList();
+
+        (new CancelBooking)->handle($holder, byCoach: true);
+
+        Mail::assertQueued(BookingRemoved::class, fn (BookingRemoved $mail) => $mail->hasTo('alice@test.be')
+            && str_contains($mail->render(), 'Bob Martin et Claire Dupont gardent leur place.'));
+    }
+
+    public function test_invite_sans_titulaire_retire_sans_mail(): void
+    {
+        $holder = $this->makeGroupWithWaitingList();
+        $bob = $holder->guests->firstWhere('first_name', 'Bob');
+        (new CancelBooking)->handle($holder, byCoach: true); // Bob n'a plus de titulaire
+
+        $this->actingAs(User::factory()->create(), 'web')
+            ->delete(route('coach.bookings.destroy', $bob))
+            ->assertSessionHas('status', fn (string $m) => str_contains($m, 'sans mail'));
+
+        Mail::assertQueued(BookingRemoved::class, 1); // seulement celui d'Alice
     }
 
     // ---------- Modale ----------

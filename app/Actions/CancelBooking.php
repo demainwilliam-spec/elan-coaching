@@ -46,6 +46,10 @@ class CancelBooking
                 throw BookingException::alreadyCancelled();
             }
 
+            // Lus avant la suppression, pour le mail de retrait : après, le lien guest_of_id est effacé
+            $holder = $booking->holder;             // le titulaire, si c'est un invité
+            $guestNames = $booking->guests->map->name->all(); // ses invités, si c'est un titulaire (tableau de noms)
+
             // Le titulaire annule : ses invités partent avec lui, dans la même transaction (tout ou rien).
             // guests()->delete() : une seule requête DELETE ... WHERE guest_of_id = ...
             if (! $byCoach) {
@@ -64,13 +68,19 @@ class CancelBooking
                 return null;
             }
 
-            if ($byCoach) {
+            // Qui prévenir : la personne elle-même, ou le titulaire pour un invité (qui n'a pas d'adresse).
+            // Invité dont le titulaire a déjà été retiré : personne à prévenir
+            $recipient = $booking->isGuest() ? $holder : $booking;
+
+            if ($byCoach && $recipient !== null) {
                 // Valeurs simples, comme CourseCancelled : la réservation n'existera plus quand le worker enverra le mail
-                Mail::to($booking->email)->send(new BookingRemoved(
-                    $booking->first_name,
+                Mail::to($recipient->email)->send(new BookingRemoved(
+                    $recipient->first_name,
                     $course->title,
                     ucfirst($course->starts_at->translatedFormat('l j F \à H\hi')),
                     $course->location,
+                    removedGuest: $booking->isGuest() ? $booking->name : null,
+                    keptGuests: $guestNames,
                 ));
             }
 
