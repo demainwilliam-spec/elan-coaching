@@ -22,9 +22,15 @@ class BookCourse
      * $client : le compte qui réserve (null pour un visiteur). Sans compte, la réservation est quand même
      * rattachée au compte confirmé qui a la même adresse, s'il existe (même règle que VerifyClientEmail).
      *
-     * @throws BookingException si le cours a commencé ou si l'email (ou le compte) est déjà inscrit
+     * $guests : personnes sans compte inscrites en même temps (chacune a sa propre réservation, rattachée
+     * à celle du titulaire par guest_of_id). Seulement sur des places libres : tout le groupe, ou personne.
+     *
+     * @param  list<array{first_name: string, last_name: string}>  $guests
+     *
+     * @throws BookingException si le cours a commencé, si l'email (ou le compte) est déjà inscrit,
+     *                          ou s'il n'y a pas assez de places libres pour le groupe
      */
-    public function handle(Course $course, string $firstName, string $lastName, string $email, ?Client $client = null): Booking
+    public function handle(Course $course, string $firstName, string $lastName, string $email, ?Client $client = null, array $guests = []): Booking
     {
         // Email normalisé : "  Alice@Mail.com " et "alice@mail.com" sont la même personne,
         // quelle que soit la base (la collation _ci de MariaDB n'existe pas en SQLite)
@@ -36,7 +42,7 @@ class BookCourse
 
         try {
             // Transaction : tout ce qui est dans la fonction est enregistré ensemble, ou pas du tout
-            $booking = DB::transaction(function () use ($course, $firstName, $lastName, $email, $clientId) {
+            $booking = DB::transaction(function () use ($course, $firstName, $lastName, $email, $clientId, $guests) {
                 // On relit le cours AVEC un verrou (SELECT ... FOR UPDATE) : toute autre réservation
                 // sur ce même cours attend ici que notre transaction soit terminée
                 $course = Course::whereKey($course->id)->lockForUpdate()->firstOrFail();
@@ -54,17 +60,37 @@ class BookCourse
                 // Comptage fait sous verrou : personne ne peut ajouter de réservation entre-temps
                 $confirmed = $course->bookings()->where('status', BookingStatus::Confirmed)->count();
 
-                $status = $confirmed < $course->capacity
+                $free = max(0, $course->capacity - $confirmed);
+
+                // Avec des invités : la personne qui réserve + chaque invité doivent tous avoir une place libre
+                if ($guests !== [] && count($guests) + 1 > $free) {
+                    throw BookingException::notEnoughPlacesForGuests($free);
+                }
+
+                $status = $free > 0
                     ? BookingStatus::Confirmed
                     : BookingStatus::Waiting;
 
-                return $course->bookings()->create([
+                $booking = $course->bookings()->create([
                     'client_id' => $clientId,
                     'first_name' => $firstName,
                     'last_name' => $lastName,
                     'email' => $email,
                     'status' => $status,
                 ]);
+
+                // Invités : sans compte ni email, toujours confirmés (le contrôle ci-dessus le garantit).
+                // Créés depuis le cours (qui remplit course_id), rattachés au titulaire par guest_of_id
+                foreach ($guests as $guest) {
+                    $course->bookings()->create([
+                        'guest_of_id' => $booking->id,
+                        'first_name' => $guest['first_name'],
+                        'last_name' => $guest['last_name'],
+                        'status' => BookingStatus::Confirmed,
+                    ]);
+                }
+
+                return $booking;
             });
             // Fin de la transaction : COMMIT, le verrou est libéré
         } catch (UniqueConstraintViolationException) {
