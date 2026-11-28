@@ -367,6 +367,17 @@ class GuestBookingTest extends TestCase
             ->assertSee("la personne qui l'avait inscrite n'est plus inscrite", false);
     }
 
+    // ---------- Textes légaux ----------
+
+    public function test_les_conditions_et_la_confidentialite_parlent_des_personnes_ajoutees(): void
+    {
+        $this->get(route('legal.notice'))
+            ->assertSee('vous pouvez ajouter d', false)
+            ->assertSee('y compris celle d', false); // carte papier
+
+        $this->get(route('legal.privacy'))->assertSee('Personnes ajoutées à une réservation');
+    }
+
     // ---------- Modale ----------
 
     public function test_la_modale_propose_d_ajouter_des_personnes_au_client_confirme(): void
