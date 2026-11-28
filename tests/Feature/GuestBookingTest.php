@@ -3,7 +3,9 @@
 namespace Tests\Feature;
 
 use App\Actions\BookCourse;
+use App\Actions\CancelBooking;
 use App\Enums\BookingStatus;
+use App\Mail\BookingPromoted;
 use App\Mail\BookingReceived;
 use App\Models\Booking;
 use App\Models\Client;
@@ -167,6 +169,101 @@ class GuestBookingTest extends TestCase
             ->assertRedirect('/#cours')
             ->assertSessionHas('booking_error', 'Indiquez le prénom et le nom de chaque personne ajoutée.');
         $this->assertSame(0, Booking::count());
+    }
+
+    // ---------- Annulation ----------
+
+    // Alice + Bob et Claire (invités) sur un cours de 3 places, Zoé et Yann en liste d'attente
+    private function makeGroupWithWaitingList(): Booking
+    {
+        $course = $this->makeCourse(capacity: 3);
+        $client = Client::factory()->create(['first_name' => 'Alice', 'last_name' => 'Dupont', 'email' => 'alice@test.be']);
+        $holder = (new BookCourse)->handle($course, 'Alice', 'Dupont', 'alice@test.be', $client, [
+            ['first_name' => 'Bob', 'last_name' => 'Martin'],
+            ['first_name' => 'Claire', 'last_name' => 'Dupont'],
+        ]);
+        (new BookCourse)->handle($course, 'Zoé', 'Autre', 'zoe@test.be');
+        (new BookCourse)->handle($course, 'Yann', 'Autre', 'yann@test.be');
+
+        return $holder;
+    }
+
+    public function test_le_titulaire_qui_annule_emporte_ses_invites(): void
+    {
+        $holder = $this->makeGroupWithWaitingList();
+
+        $this->post(route('bookings.destroy', $holder->cancel_token))
+            ->assertSessionHas('booking_success', fn (string $m) => str_contains($m, 'Vos réservations (vous et Bob Martin et Claire Dupont)'));
+
+        // Les 3 places libérées : les 2 personnes en attente sont promues et prévenues
+        $this->assertSame(['yann@test.be', 'zoe@test.be'], Booking::orderBy('email')->pluck('email')->all());
+        $this->assertSame(0, Booking::where('status', BookingStatus::Waiting)->count());
+        Mail::assertQueued(BookingPromoted::class, 2);
+    }
+
+    public function test_annuler_un_seul_invite(): void
+    {
+        $holder = $this->makeGroupWithWaitingList();
+        $bob = $holder->guests->firstWhere('first_name', 'Bob');
+
+        // Retour sur la page du titulaire, qui montre le groupe à jour
+        $this->post(route('bookings.destroy', $bob->cancel_token))
+            ->assertRedirect(route('bookings.cancel', $holder->cancel_token))
+            ->assertSessionHas('cancel_success', fn (string $m) => str_contains($m, 'La place de Bob Martin'));
+
+        $this->assertNotNull($holder->fresh());
+        $this->assertSame(['Claire'], $holder->guests()->pluck('first_name')->all());
+        // Une place libérée : Zoé (1re en attente) est promue, Yann attend toujours
+        $this->assertSame(BookingStatus::Confirmed, Booking::firstWhere('email', 'zoe@test.be')->status);
+        $this->assertSame(BookingStatus::Waiting, Booking::firstWhere('email', 'yann@test.be')->status);
+    }
+
+    public function test_la_page_d_annulation_montre_le_groupe(): void
+    {
+        $holder = $this->makeGroupWithWaitingList();
+        $bob = $holder->guests->firstWhere('first_name', 'Bob');
+
+        $this->get(route('bookings.cancel', $holder->cancel_token))
+            ->assertOk()
+            ->assertSee('3 places confirmées : Alice Dupont (vous), Bob Martin, Claire Dupont.')
+            ->assertSee(route('bookings.destroy', $bob->cancel_token)) // bouton « Annuler sa place »
+            ->assertSee('Tout annuler (3 places)');
+
+        // Le jeton d'un invité mène à la page du titulaire
+        $this->get(route('bookings.cancel', $bob->cancel_token))
+            ->assertRedirect(route('bookings.cancel', $holder->cancel_token));
+    }
+
+    public function test_un_invite_ne_peut_plus_etre_annule_apres_midi(): void
+    {
+        $holder = $this->makeGroupWithWaitingList();
+        $bob = $holder->guests->firstWhere('first_name', 'Bob');
+        $this->travelTo($holder->course->starts_at->copy()->setTime(13, 0)); // le jour du cours, 13h
+
+        $this->post(route('bookings.destroy', $bob->cancel_token))
+            ->assertRedirect(route('bookings.cancel', $holder->cancel_token))
+            ->assertSessionHas('cancel_error');
+        $this->assertSame(5, Booking::count());
+    }
+
+    public function test_le_coach_qui_retire_le_titulaire_laisse_les_invites(): void
+    {
+        $holder = $this->makeGroupWithWaitingList();
+
+        (new CancelBooking)->handle($holder, byCoach: true);
+
+        // Bob et Claire gardent leur place ; une place libérée → Zoé est promue
+        $this->assertSame(2, Booking::whereNull('email')->where('status', BookingStatus::Confirmed)->count());
+        $this->assertSame(BookingStatus::Confirmed, Booking::firstWhere('email', 'zoe@test.be')->status);
+    }
+
+    public function test_mes_reservations_affiche_les_personnes_ajoutees(): void
+    {
+        $holder = $this->makeGroupWithWaitingList();
+
+        $this->actingAs($holder->client, 'client')
+            ->get(route('account.show'))
+            ->assertSee('+ Bob Martin, Claire Dupont');
     }
 
     // ---------- Modale ----------

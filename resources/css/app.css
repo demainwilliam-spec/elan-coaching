@@ -996,6 +996,21 @@ mark.todo {
     margin-bottom: 2rem;
 }
 
+/* Page d'annulation d'un groupe : une ligne par personne ajoutée, nom à gauche, bouton à droite */
+.cancel-guest-list {
+    margin-bottom: 1.5rem;
+    text-align: left;
+}
+
+.cancel-guest-list li {
+    display: flex;
+    justify-content: space-between; /* nom et bouton aux deux bouts de la ligne */
+    align-items: center;
+    gap: 1rem;
+    padding: 0.75rem 0;
+    border-bottom: 1px solid var(--color-text-muted);
+}
+
 /* Le gros code (404, 500...) au-dessus du titre des pages d'erreur */
 .error-code {
     font-family: var(--font-heading);
