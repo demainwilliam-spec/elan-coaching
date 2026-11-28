@@ -341,6 +341,32 @@ class GuestBookingTest extends TestCase
         Mail::assertQueued(BookingRemoved::class, 1); // seulement celui d'Alice
     }
 
+    // ---------- Espace coach ----------
+
+    public function test_le_coach_voit_qui_a_ajoute_qui(): void
+    {
+        $holder = $this->makeGroupWithWaitingList();
+
+        $this->actingAs(User::factory()->create(), 'web')
+            ->get(route('coach.bookings.index', $holder->course))
+            ->assertOk()
+            ->assertSee('Ajouté(e) par Alice Dupont')
+            ->assertDontSee('A ajouté :') // le lien se lit sous chaque invité, pas de liste en double
+            // Questions avant « Retirer » ({{ }} échappe l'apostrophe : on compare le texte, pas le HTML brut)
+            ->assertSee('Retirer Bob Martin du cours ? Un mail le signalera à Alice Dupont.')
+            ->assertSee("Les personnes qu'il/elle a ajoutées garderont leur place.");
+    }
+
+    public function test_le_coach_voit_un_invite_sans_titulaire(): void
+    {
+        $holder = $this->makeGroupWithWaitingList();
+        (new CancelBooking)->handle($holder, byCoach: true);
+
+        $this->actingAs(User::factory()->create(), 'web')
+            ->get(route('coach.bookings.index', $holder->course))
+            ->assertSee("la personne qui l'avait inscrite n'est plus inscrite", false);
+    }
+
     // ---------- Modale ----------
 
     public function test_la_modale_propose_d_ajouter_des_personnes_au_client_confirme(): void

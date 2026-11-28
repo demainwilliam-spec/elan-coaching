@@ -21,14 +21,17 @@ class BookingController extends Controller
         return view('coach.bookings.index', [
             'course' => $course,
             // Par nom de famille : la collation de MariaDB ignore les majuscules et les accents (É rangé avec E)
+            // with() : titulaires et invités chargés en 2 requêtes au total, au lieu d'une par ligne (problème « N+1 »)
             'confirmed' => $course->bookings()
                 ->where('status', BookingStatus::Confirmed)
+                ->with(['holder', 'guests'])
                 ->orderBy('last_name')
                 ->orderBy('first_name')
                 ->get(),
             // Par ordre d'arrivée : c'est lui qui décide qui reçoit la prochaine place libre
             'waiting' => $course->bookings()
                 ->where('status', BookingStatus::Waiting)
+                ->with(['holder', 'guests']) // même ligne que les confirmés (coach.bookings.row)
                 ->orderBy('id')
                 ->get(),
         ]);
