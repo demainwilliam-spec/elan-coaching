@@ -18,7 +18,7 @@ class BookingController extends Controller
         $client = $request->bookingClient();
 
         try {
-            $booking = $bookCourse->handle($course, $client->first_name, $client->last_name, $client->email, $client);
+            $booking = $bookCourse->handle($course, $client->first_name, $client->last_name, $client->email, $client, $request->guests());
         } catch (BookingException $e) {
             // Refus métier (déjà inscrit, cours commencé) : on rouvre la modale de ce cours avec le message
             return redirect('/#cours')
@@ -28,9 +28,14 @@ class BookingController extends Controller
 
         $when = $course->starts_at->translatedFormat('l j F \à H\hi'); // ex. "mercredi 28 octobre à 18h30"
 
-        $message = $booking->waitingPosition()
-            ? "Le cours {$course->title} du {$when} est complet : vous êtes n°{$booking->waitingPosition()} sur la liste d'attente. Vous serez prévenu(e) par mail si une place se libère."
-            : "C'est réservé ! Votre place pour le cours {$course->title} du {$when} est confirmée.";
+        // Noms des invités : "Bob Martin et Claire Dupont" (join : le dernier séparateur est « et »)
+        $guestNames = $booking->guests->map->name->join(', ', ' et ');
+
+        $message = match (true) {
+            $booking->waitingPosition() !== null => "Le cours {$course->title} du {$when} est complet : vous êtes n°{$booking->waitingPosition()} sur la liste d'attente. Vous serez prévenu(e) par mail si une place se libère.",
+            $guestNames !== '' => "C'est réservé ! Vos places pour le cours {$course->title} du {$when} sont confirmées : vous et {$guestNames}.",
+            default => "C'est réservé ! Votre place pour le cours {$course->title} du {$when} est confirmée.",
+        };
 
         // Clé "booking_success" (et pas "success") : celle-ci est déjà lue par le formulaire de contact
         return redirect('/#cours')->with('booking_success', $message);

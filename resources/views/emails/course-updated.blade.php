@@ -11,7 +11,9 @@
     @include('emails.partials.course-summary')
 
     <p style="margin: 24px 0 0; font-size: 14px; color: #555;">
-        @if ($booking->status === \App\Enums\BookingStatus::Confirmed)
+        @if ($booking->guests->isNotEmpty())
+            Vos places sont confirmées : vous, {{ $booking->guests->map->name->join(', ') }}.
+        @elseif ($booking->status === \App\Enums\BookingStatus::Confirmed)
             Votre place est confirmée.
         @else
             Vous êtes n°{{ $booking->waitingPosition() }} sur la liste d'attente.

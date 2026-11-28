@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\MassPrunable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Str;
 
 class Booking extends Model
@@ -21,9 +22,10 @@ class Booking extends Model
     // course_id absent volontairement : on crée via $course->bookings()->create([...]), qui le remplit
     protected $fillable = [
         'client_id', // null pour une réservation sans compte
+        'guest_of_id', // rempli pour un invité : la réservation de la personne qui l'a inscrit
         'first_name',
         'last_name',
-        'email',
+        'email', // null pour un invité
         'status',
     ];
 
@@ -75,5 +77,25 @@ class Booking extends Model
     public function client(): BelongsTo
     {
         return $this->belongsTo(Client::class);
+    }
+
+    // Relation vers la même table : les invités inscrits par ce titulaire ($booking->guests)
+    // 'guest_of_id' : il faut nommer la colonne, Laravel chercherait "booking_id" par défaut
+    public function guests(): HasMany
+    {
+        return $this->hasMany(self::class, 'guest_of_id');
+    }
+
+    // Inverse : le titulaire d'un invité ($guest->holder), null pour un titulaire
+    // (ou pour un invité dont le titulaire a été retiré par le coach)
+    public function holder(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'guest_of_id');
+    }
+
+    // Invité = réservation sans adresse email (le lien vers le titulaire peut avoir été effacé)
+    public function isGuest(): bool
+    {
+        return $this->email === null;
     }
 }

@@ -44,7 +44,9 @@ class UpdateCourse
 
             // wasChanged() : vrai seulement si la valeur enregistrée est réellement différente de l'ancienne
             if ($course->wasChanged(Course::NOTIFIABLE_FIELDS)) {
-                foreach ($course->bookings as $booking) {
+                // Seulement les réservations avec une adresse : les invités n'en ont pas,
+                // ils sont cités dans le mail de leur titulaire (un seul mail par groupe)
+                foreach ($course->bookings()->whereNotNull('email')->get() as $booking) {
                     Mail::to($booking->email)->send(new CourseUpdated($booking));
                 }
             }

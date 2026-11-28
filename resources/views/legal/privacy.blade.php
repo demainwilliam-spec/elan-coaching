@@ -40,6 +40,13 @@
             <li><strong>Durée :</strong> supprimées immédiatement si vous annulez, et automatiquement 6 mois après la date du cours.</li>
         </ul>
 
+        <h3>Personnes ajoutées à une réservation</h3>
+        <ul>
+            <li><strong>Données :</strong> prénom et nom seulement, sans adresse email, indiqués par la personne qui réserve. Celle-ci s'engage à prévenir les personnes qu'elle ajoute.</li>
+            <li><strong>Pourquoi :</strong> leur réserver une place et permettre au coach de savoir qui vient (base légale : l'exécution du service demandé). Les emails qui les concernent sont envoyés à la personne qui a réservé.</li>
+            <li><strong>Durée :</strong> la même que pour une réservation : supprimées immédiatement en cas d'annulation, et automatiquement 6 mois après la date du cours.</li>
+        </ul>
+
         <h3>Compte client (nécessaire pour réserver en ligne)</h3>
         <ul>
             <li><strong>Données :</strong> prénom, nom, adresse email, mot de passe, date de confirmation de l'adresse, votre choix de recevoir ou non un mail de confirmation à chaque réservation, la liste de vos réservations et le nombre de cours suivis.</li>

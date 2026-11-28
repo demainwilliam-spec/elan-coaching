@@ -34,7 +34,7 @@ class BookingReceived extends Mailable implements ShouldQueueAfterCommit
 
         return new Envelope(
             subject: $this->booking->status === BookingStatus::Confirmed
-                ? "Réservation confirmée : {$course->title} du {$date}"
+                ? ($this->booking->guests->isNotEmpty() ? 'Réservations confirmées' : 'Réservation confirmée')." : {$course->title} du {$date}"
                 : "Liste d'attente : {$course->title} du {$date}",
         );
     }

@@ -15,8 +15,15 @@
             <a href="/#cours" class="btn">Voir les cours</a>
         @else
             @php($course = $booking->course)
+            {{-- Personnes ajoutées par ce titulaire (vide pour une réservation seule) --}}
+            @php($guests = $booking->guests)
 
             <h2>Annuler ma réservation</h2>
+
+            {{-- cancel_success : une personne ajoutée vient d'être retirée (CancellationController@destroy) --}}
+            @if (session('cancel_success'))
+                <div class="form-alert">{{ session('cancel_success') }}</div>
+            @endif
 
             <div class="booking-summary">
                 <p class="booking-summary-title">{{ $course->title }}</p>
@@ -25,7 +32,9 @@
                 </p>
                 <p class="course-meta">{{ $course->location }}</p>
                 <p class="course-description">
-                    @if ($booking->status === \App\Enums\BookingStatus::Confirmed)
+                    @if ($guests->isNotEmpty())
+                        {{ $guests->count() + 1 }} places confirmées : {{ $booking->name }} (vous), {{ $guests->map->name->join(', ') }}.
+                    @elseif ($booking->status === \App\Enums\BookingStatus::Confirmed)
                         Place confirmée au nom de {{ $booking->name }}.
                     @else
                         {{ $booking->first_name }}, vous êtes n°{{ $booking->waitingPosition() }} sur la liste d'attente.
@@ -44,12 +53,37 @@
                 </div>
             @endif
 
+            {{-- Annuler une seule personne ajoutée : chaque invité a son propre jeton (jamais envoyé par mail) --}}
+            @if ($guests->isNotEmpty() && $course->cancellationIsOpen())
+                <ul class="cancel-guest-list">
+                    @foreach ($guests as $guest)
+                        <li>
+                            <span>{{ $guest->name }}</span>
+                            <form method="POST" action="{{ route('bookings.destroy', $guest->cancel_token) }}">
+                                @csrf
+                                <button type="submit" class="link-button is-danger">Annuler sa place</button>
+                            </form>
+                        </li>
+                    @endforeach
+                </ul>
+
+                <p class="message-text">
+                    Annuler votre place annule aussi celles des personnes que vous avez ajoutées.
+                </p>
+            @endif
+
             <div class="button-row">
                 @if ($course->cancellationIsOpen())
                     {{-- Un vrai formulaire POST (avec @csrf) : seul un clic volontaire annule --}}
                     <form method="POST" action="{{ route('bookings.destroy', $booking->cancel_token) }}">
                         @csrf
-                        <button type="submit" class="btn">Confirmer l'annulation</button>
+                        <button type="submit" class="btn">
+                            @if ($guests->isNotEmpty())
+                                Tout annuler ({{ $guests->count() + 1 }} places)
+                            @else
+                                Confirmer l'annulation
+                            @endif
+                        </button>
                     </form>
                     {{-- Propriétaire connecté (venu de « Mon compte ») : retour à son compte, sinon à l'accueil --}}
                     @php($ownerLoggedIn = $booking->client_id !== null && auth('client')->id() === $booking->client_id)
