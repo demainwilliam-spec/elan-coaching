@@ -1339,6 +1339,50 @@ mark.todo {
     color: var(--color-text);
 }
 
+/* Modale : personnes ajoutées (invités), une ligne Prénom / Nom par personne */
+.booking-guests {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start; /* le lien « + Ajouter » garde sa largeur naturelle */
+    gap: 0.75rem;
+}
+
+.booking-guest-list {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    width: 100%;
+}
+
+.booking-guest {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+    padding-left: 1rem;
+    border-left: 2px solid var(--color-text-muted); /* même filet que le rappel du cours, en plus discret */
+}
+
+/* La .form-row prend toute la largeur (align-items: flex-start la réduirait à son contenu) */
+.booking-guest .form-row {
+    width: 100%;
+}
+
+.booking-guest-legend {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--color-text);
+}
+
+/* Lien « Retirer » plus discret que les champs */
+.booking-guest .link-button {
+    font-size: 0.85rem;
+}
+
+.link-button.is-danger {
+    color: var(--color-error);
+}
+
 /* « Mes réservations » (page Mon compte) */
 
 /* La page Mon compte est plus large que les autres pages simples (600px), pour le tableau */

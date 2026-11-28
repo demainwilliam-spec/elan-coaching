@@ -197,6 +197,9 @@
         <dialog class="booking-dialog" aria-labelledby="booking-dialog-title" data-booking-dialog
             @if (session('booking_error'))
                 data-reopen-course="{{ old('booking.course_id') }}"
+                {{-- Invités tapés avant le refus (ex. plus assez de places) : le JS recrée leurs lignes.
+                     json_encode → texte JSON ; {{ }} l'échappe pour l'attribut, le navigateur le rend tel quel au JS --}}
+                data-old-guests="{{ json_encode(old('booking.guests', [])) }}"
             @endif
         >
             <div class="booking-dialog-inner">
@@ -240,6 +243,36 @@
                     <p class="booking-account">
                         Au nom de <strong>{{ $client->name }}</strong> ({{ $client->email }})
                     </p>
+
+                    {{-- Invités (personnes sans compte), seulement sur des places libres. hidden : sans JS,
+                         on réserve seul comme avant ; booking-dialog.js affiche le bloc s'il reste au moins 2 places --}}
+                    <div class="booking-guests" data-booking-guests hidden>
+                        {{-- Les lignes ajoutées par le JS arrivent ici --}}
+                        <div class="booking-guest-list" data-booking-guest-list></div>
+
+                        <button type="button" class="link-button" data-booking-add-guest>+ Ajouter une personne</button>
+                        {{-- aria-live : le lecteur d'écran annonce le nouveau nombre quand il change --}}
+                        <p class="booking-notice" data-booking-guests-hint aria-live="polite"></p>
+                    </div>
+
+                    {{-- <template> : HTML lu mais jamais affiché ; le JS le copie pour chaque personne ajoutée.
+                         id, name et for sont écrits par le JS selon le rang de la ligne (data-field : quel champ) --}}
+                    <template data-booking-guest-template>
+                        <fieldset class="booking-guest">
+                            <legend class="booking-guest-legend">Personne ajoutée</legend>
+                            <div class="form-row">
+                                <div class="form-field">
+                                    <label data-field="first_name">Prénom</label>
+                                    <input type="text" data-field="first_name" maxlength="100" autocomplete="off" required>
+                                </div>
+                                <div class="form-field">
+                                    <label data-field="last_name">Nom</label>
+                                    <input type="text" data-field="last_name" maxlength="100" autocomplete="off" required>
+                                </div>
+                            </div>
+                            <button type="button" class="link-button is-danger" data-booking-remove-guest>Retirer</button>
+                        </fieldset>
+                    </template>
 
                     <p class="booking-notice">
                         <strong>Par respect pour les participants en liste d'attente et pour la bonne organisation des cours, les séances réservées et non honorées seront automatiquement déduites. En vous inscrivant, vous marquez votre accord.</strong>

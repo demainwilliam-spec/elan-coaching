@@ -169,6 +169,33 @@ class GuestBookingTest extends TestCase
         $this->assertSame(0, Booking::count());
     }
 
+    // ---------- Modale ----------
+
+    public function test_la_modale_propose_d_ajouter_des_personnes_au_client_confirme(): void
+    {
+        $course = $this->makeCourse(capacity: 4);
+
+        $this->actingAs(Client::factory()->create(), 'client')
+            ->get('/')
+            ->assertSee('data-places-left="4"', false) // lu par le JS pour limiter le nombre d'invités
+            ->assertSee('data-booking-add-guest', false)
+            ->assertSee('data-booking-guest-template', false);
+
+        // Visiteur : pas de formulaire, donc pas d'invités
+        auth('client')->logout();
+        $this->get('/')->assertDontSee('data-booking-add-guest', false);
+    }
+
+    public function test_apres_un_refus_les_noms_tapes_sont_renvoyes_a_la_modale(): void
+    {
+        $course = $this->makeCourse(capacity: 2);
+
+        $this->bookWithGuests($course, [['Bob', 'Martin'], ['Claire', 'Dupont']]); // 3 personnes pour 2 places
+
+        // json_encode puis échappement HTML : les guillemets deviennent &quot;
+        $this->get('/')->assertSee('data-old-guests="[{&quot;first_name&quot;:&quot;Bob&quot;', false);
+    }
+
     public function test_un_doublon_du_titulaire_n_inscrit_pas_les_invites(): void
     {
         $course = $this->makeCourse();
