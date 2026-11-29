@@ -10,6 +10,7 @@ use App\Mail\BookingPromoted;
 use App\Mail\BookingReceived;
 use App\Mail\BookingRemoved;
 use App\Models\Booking;
+use App\Models\Client;
 use App\Models\Course;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -125,6 +126,23 @@ class CoachBookingWithoutEmailTest extends TestCase
 
         $this->assertSame(BookingStatus::Confirmed, Booking::sole()->status);
         Mail::assertQueued(BookingPromoted::class, fn ($mail) => $mail->hasTo('zoe@test.be'));
+    }
+
+    public function test_le_champ_prenom_propose_les_comptes_confirmes_pas_encore_inscrits(): void
+    {
+        $course = $this->makeCourse();
+        Client::factory()->create(['first_name' => 'Alice', 'last_name' => 'Dupont', 'email' => 'alice@test.be']);
+        $bob = Client::factory()->create(['first_name' => 'Bob', 'last_name' => 'Martin', 'email' => 'bob@test.be']);
+        Client::factory()->unverified()->create(['first_name' => 'Chloé', 'email' => 'chloe@test.be']);
+        (new BookCourse)->handle($course, 'Bob', 'Martin', 'bob@test.be', $bob); // déjà inscrit
+
+        $this->actingAs($this->coach, 'web')
+            ->get(route('coach.bookings.index', $course))
+            ->assertSee('list="client-suggestions"', false)
+            ->assertSee('value="Alice Dupont — alice@test.be"', false)
+            ->assertSee('data-last-name="Dupont"', false)
+            ->assertDontSee('value="Bob Martin — bob@test.be"', false) // déjà inscrit à ce cours
+            ->assertDontSee('chloe@test.be');                          // adresse jamais confirmée
     }
 
     public function test_cours_modifie_seuls_les_inscrits_avec_email_sont_prevenus(): void

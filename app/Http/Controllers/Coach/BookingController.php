@@ -8,6 +8,7 @@ use App\Enums\BookingStatus;
 use App\Exceptions\BookingException;
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
+use App\Models\Client;
 use App\Models\Course;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -34,6 +35,14 @@ class BookingController extends Controller
                 ->with(['holder', 'guests']) // même ligne que les confirmés (coach.bookings.row)
                 ->orderBy('id')
                 ->get(),
+            // Suggestions du champ Prénom : comptes confirmés (les seuls auxquels une réservation est rattachée),
+            // sauf ceux déjà inscrits à ce cours. whereNotIn + sous-requête : un seul SELECT ... WHERE id NOT IN (SELECT ...)
+            // get([...]) : seulement les colonnes utiles, rien d'autre n'est écrit dans la page
+            'clients' => Client::whereNotNull('email_verified_at')
+                ->whereNotIn('id', $course->bookings()->whereNotNull('client_id')->select('client_id'))
+                ->orderBy('first_name')
+                ->orderBy('last_name')
+                ->get(['first_name', 'last_name', 'email']),
         ]);
     }
 
