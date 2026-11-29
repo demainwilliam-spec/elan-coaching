@@ -93,9 +93,16 @@ class Booking extends Model
         return $this->belongsTo(self::class, 'guest_of_id');
     }
 
-    // Invité = réservation sans adresse email (le lien vers le titulaire peut avoir été effacé)
+    // Invité = personne ajoutée par un titulaire. Si le coach retire le titulaire, le lien est effacé
+    // (nullOnDelete) : l'invité devient une simple inscription sans adresse
     public function isGuest(): bool
     {
-        return $this->email === null;
+        return $this->guest_of_id !== null;
+    }
+
+    // Peut-on lui écrire ? Faux pour un invité, ou une personne inscrite par le coach sans email
+    public function hasEmail(): bool
+    {
+        return $this->email !== null;
     }
 }

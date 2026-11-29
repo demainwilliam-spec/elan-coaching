@@ -37,6 +37,18 @@ class BookingException extends Exception
         });
     }
 
+    // Inscription par le coach sans email : la personne ne pourrait pas être prévenue si une place se libère
+    public static function waitingListNeedsEmail(): self
+    {
+        return new self('Ce cours est complet : pour inscrire quelqu\'un sur la liste d\'attente, indiquez son email (la personne doit être prévenue si une place se libère).');
+    }
+
+    // Sans email, l'index unique (course_id, email) ne voit pas les doublons : on compare le prénom et le nom
+    public static function alreadyBookedByName(string $name): self
+    {
+        return new self("{$name} est déjà inscrit(e) à ce cours.");
+    }
+
     public static function cancellationClosed(): self
     {
         return new self('L\'annulation en ligne n\'est possible que jusqu\'à midi le jour du cours. En cas d\'urgence, contactez le coach au '.config('coach.phone.display').'.');

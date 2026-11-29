@@ -36,8 +36,11 @@ class PromoteWaiting
         foreach ($promoted as $booking) {
             $booking->update(['status' => BookingStatus::Confirmed]);
 
-            // ShouldQueueAfterCommit : mis en queue seulement au COMMIT de la transaction de l'appelant
-            Mail::to($booking->email)->send(new BookingPromoted($booking));
+            // ShouldQueueAfterCommit : mis en queue seulement au COMMIT de la transaction de l'appelant.
+            // hasEmail() : par sécurité, une personne sans adresse ne peut pas être en attente (BookCourse le refuse)
+            if ($booking->hasEmail()) {
+                Mail::to($booking->email)->send(new BookingPromoted($booking));
+            }
         }
 
         return $promoted;

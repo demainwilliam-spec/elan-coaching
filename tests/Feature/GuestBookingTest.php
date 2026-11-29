@@ -76,7 +76,9 @@ class GuestBookingTest extends TestCase
 
         // nullOnDelete : la réservation de l'invité reste, seul le lien est effacé
         $this->assertNull($guest->fresh()->guest_of_id);
-        $this->assertTrue($guest->fresh()->isGuest());
+        // Plus rattaché à personne : simple inscription sans adresse
+        $this->assertFalse($guest->fresh()->isGuest());
+        $this->assertFalse($guest->fresh()->hasEmail());
         $this->assertSame(1, Booking::count());
     }
 
@@ -388,7 +390,7 @@ class GuestBookingTest extends TestCase
 
         $this->actingAs(User::factory()->create(), 'web')
             ->get(route('coach.bookings.index', $holder->course))
-            ->assertSee("la personne qui l'avait inscrite n'est plus inscrite", false);
+            ->assertSee('Sans adresse email'); // l'invité orphelin devient une inscription sans adresse
     }
 
     // ---------- Textes légaux ----------

@@ -8,6 +8,7 @@ use App\Enums\BookingStatus;
 use App\Exceptions\BookingException;
 use App\Http\Controllers\Controller;
 use App\Models\Booking;
+use App\Models\Client;
 use App\Models\Course;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -34,6 +35,14 @@ class BookingController extends Controller
                 ->with(['holder', 'guests']) // même ligne que les confirmés (coach.bookings.row)
                 ->orderBy('id')
                 ->get(),
+            // Suggestions du champ Prénom : comptes confirmés (les seuls auxquels une réservation est rattachée),
+            // sauf ceux déjà inscrits à ce cours. whereNotIn + sous-requête : un seul SELECT ... WHERE id NOT IN (SELECT ...)
+            // get([...]) : seulement les colonnes utiles, rien d'autre n'est écrit dans la page
+            'clients' => Client::whereNotNull('email_verified_at')
+                ->whereNotIn('id', $course->bookings()->whereNotNull('client_id')->select('client_id'))
+                ->orderBy('first_name')
+                ->orderBy('last_name')
+                ->get(['first_name', 'last_name', 'email']),
         ]);
     }
 
@@ -42,17 +51,19 @@ class BookingController extends Controller
         $validated = $request->validate([
             'first_name' => 'required|string|max:100',
             'last_name' => 'required|string|max:100',
-            'email' => 'required|email:rfc,filter|max:254',
+            // nullable : email facultatif (personne sans compte ni adresse). Un champ vide arrive à null
+            // (middleware ConvertEmptyStringsToNull de Laravel), les autres règles sont alors ignorées
+            'email' => 'nullable|email:rfc,filter|max:254',
         ], [
             'first_name.required' => 'Indiquez le prénom.',
             'last_name.required' => 'Indiquez le nom de famille.',
-            'email.required' => 'Indiquez l\'email : la personne y recevra son lien d\'annulation.',
             'email.email' => 'Cette adresse email n\'est pas valide.',
         ]);
 
         try {
-            // Mêmes règles qu'une réservation en ligne (places, doublon, mail avec lien d'annulation)
-            $booking = $bookCourse->handle($course, $validated['first_name'], $validated['last_name'], $validated['email']);
+            // Mêmes règles qu'une réservation en ligne (places, doublon, mail avec lien d'annulation) ;
+            // sans email : place libre obligatoire et aucun mail
+            $booking = $bookCourse->handle($course, $validated['first_name'], $validated['last_name'], $validated['email'] ?? null);
         } catch (BookingException $e) {
             return back()->withErrors(['email' => $e->getMessage()])->withInput();
         }
@@ -61,7 +72,11 @@ class BookingController extends Controller
             ? 'place confirmée'
             : "liste d'attente, n°{$booking->waitingPosition()}";
 
-        return back()->with('status', "{$booking->name} inscrit(e) : {$status}. Un mail de confirmation est envoyé.");
+        $mail = $booking->hasEmail()
+            ? 'Un mail de confirmation est envoyé.'
+            : 'Aucun mail (pas d\'adresse) : prévenez-la vous-même si le cours change.';
+
+        return back()->with('status', "{$booking->name} inscrit(e) : {$status}. {$mail}");
     }
 
     public function destroy(Booking $booking, CancelBooking $cancelBooking): RedirectResponse
@@ -81,9 +96,9 @@ class BookingController extends Controller
         }
 
         $message = match (true) {
-            ! $booking->isGuest() => "{$booking->name} est retiré(e) du cours et prévenu(e) par mail.",
+            $booking->hasEmail() => "{$booking->name} est retiré(e) du cours et prévenu(e) par mail.",
             $holder !== null => "{$booking->name} est retiré(e) du cours. {$holder->name}, qui l'avait ajouté(e), est prévenu(e) par mail.",
-            default => "{$booking->name} est retiré(e) du cours, sans mail (personne ajoutée, sans adresse).",
+            default => "{$booking->name} est retiré(e) du cours, sans mail (pas d'adresse).",
         };
         if ($promoted !== null) {
             $message .= " {$promoted->name} passe de la liste d'attente à une place confirmée.";
