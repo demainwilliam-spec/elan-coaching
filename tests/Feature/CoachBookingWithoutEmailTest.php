@@ -145,6 +145,12 @@ class CoachBookingWithoutEmailTest extends TestCase
             ->assertDontSee('chloe@test.be');                          // adresse jamais confirmée
     }
 
+    public function test_les_textes_legaux_parlent_de_l_inscription_sans_email(): void
+    {
+        $this->get(route('legal.notice'))->assertSee('même sans adresse email (seulement sur une place libre)');
+        $this->get(route('legal.privacy'))->assertSee("l'adresse email est facultative", false); // texte brut dans la vue, apostrophe non échappée
+    }
+
     public function test_cours_modifie_seuls_les_inscrits_avec_email_sont_prevenus(): void
     {
         $course = $this->makeCourse();
