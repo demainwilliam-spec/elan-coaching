@@ -240,6 +240,30 @@ class GuestBookingTest extends TestCase
             ->assertRedirect(route('bookings.cancel', $holder->cancel_token));
     }
 
+    public function test_apres_le_retrait_d_un_invite_la_page_ne_pousse_pas_a_tout_annuler(): void
+    {
+        $holder = $this->makeGroupWithWaitingList();
+        $bob = $holder->guests->firstWhere('first_name', 'Bob');
+        $claire = $holder->guests->firstWhere('first_name', 'Claire');
+
+        // followRedirects : suit la redirection vers la page du titulaire, avec le flash cancel_success
+        $this->followingRedirects()->post(route('bookings.destroy', $bob->cancel_token))
+            ->assertSee('Place annulée')
+            ->assertSee('Votre place reste confirmée.')
+            ->assertSeeInOrder(['Terminé', 'Tout annuler (2 places)'])
+            ->assertDontSee('Garder ma réservation');
+
+        // Dernier invité retiré : le bouton d'annulation parle de la place du titulaire seule
+        $this->followingRedirects()->post(route('bookings.destroy', $claire->cancel_token))
+            ->assertSeeInOrder(['Terminé', 'Annuler aussi ma place'])
+            ->assertDontSee("Confirmer l'annulation", false); // texte brut dans la vue (pas de {{ }}), donc non échappé
+
+        // En revenant plus tard (sans flash), la page normale revient
+        $this->get(route('bookings.cancel', $holder->cancel_token))
+            ->assertSee('Annuler ma réservation')
+            ->assertSee('Garder ma réservation');
+    }
+
     public function test_un_invite_ne_peut_plus_etre_annule_apres_midi(): void
     {
         $holder = $this->makeGroupWithWaitingList();
