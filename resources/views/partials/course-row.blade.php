@@ -55,7 +55,8 @@
             data-when="{{ ucfirst($course->starts_at->translatedFormat('l j F \à H\hi')) }} · {{ $course->duration_minutes }} min"
             data-location="{{ $course->location }}"
             data-description="{{ $course->description }}"
-            data-full="{{ $course->isFull() ? '1' : '0' }}">
+            data-full="{{ $course->isFull() ? '1' : '0' }}"
+            data-places-left="{{ $course->placesLeft() }}">
             {{ $course->isFull() ? "Liste d'attente" : 'Réserver' }}
         </button>
         @endif

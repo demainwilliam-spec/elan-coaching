@@ -10,8 +10,9 @@
 - 05/11/2026 : prénom et nom séparés, inscrits confirmés triés par nom de famille (branche feat/prenom-nom) ; page Clients et compteur de cours faits (branche feat/liste-clients)
 - 06/11/2026 : comptes pour les coachs employés, mêmes droits (branche feat/comptes-coachs) ; avertissement du coach sur les réservations non annulées (carte)
 - 11/11/2026 : nouvel avertissement du coach dans la modale de réservation ; numéro du coach en cas d'urgence passé midi (modale, mail, page d'annulation, conditions) ; annulation 2 h avant envisagée puis abandonnée (risque pour la liste d'attente) ; mise en ligne sur Hostinger, site déclaré dans Google Search Console
-- 23/11/2026 : réservation en ligne seulement avec un compte confirmé (branche feat/reservation-avec-compte) ; mail de confirmation de réservation facultatif (branche feat/mails-confirmation-facultatifs) ; MySQL local figé puis table système `mysql.global_priv` abîmée, remplacée par la copie de `C:
-mpp\mysql\backup\mysql`
+- 23/11/2026 : réservation en ligne seulement avec un compte confirmé (branche feat/reservation-avec-compte) ; mail de confirmation de réservation facultatif (branche feat/mails-confirmation-facultatifs) ; MySQL local figé puis table système `mysql.global_priv` abîmée, remplacée par la copie de `C:\xampp\mysql\backup\mysql`
+- 28/11/2026 : invités (personnes sans compte ajoutées à une réservation, places libres seulement) (branche feat/invites)
+- 29/11/2026 : retour du coach après la démo des invités : page « Place annulée » après le retrait d'un invité ; inscription par le coach sans email et suggestions des comptes sur le champ Prénom (branche feat/inscription-sans-email)
 
 ## Stack
 - Laravel 12 (PHP 8.2) + Blade + Vite
@@ -38,6 +39,10 @@ mpp\mysql\backup\mysql`
 - Réservation en ligne réservée aux comptes à l'adresse confirmée (depuis le 23/11/2026, demande du coach) : `BookingRequest::authorize()`, sinon retour à l'agenda avec un message ; réservation en un clic au nom du compte ; un compte = une place par cours
 - Mail de confirmation de réservation (BookingReceived) facultatif : case « Mails » dans Mon profil (`clients.booking_emails`, oui par défaut, route `account.profile.emails`), respectée aussi quand le coach inscrit l'adresse d'un compte ; les autres mails partent toujours (place libérée : due passé midi ; cours modifié / supprimé ; retrait par le coach ; mails du compte)
 - Le coach peut toujours inscrire à la main une personne sans compte ; une réservation sans compte est rattachée au compte confirmé de même adresse
+- Inscription par le coach sans email (29/11/2026) : seulement sur une place libre (la liste d'attente demande un email, la personne doit être prévenue si une place se libère : `BookingException::waitingListNeedsEmail`) ; aucun mail ; même prénom + nom sans email refusé sur un même cours (majuscules et espaces ignorés) ; en tapant le prénom, le coach se voit proposer les comptes confirmés pas encore inscrits à ce cours
+- Invités (demande du coach, 28/11/2026) : en réservant, un client ajoute des personnes sans compte (prénom + nom, pas d'email), sans limite de nombre mais seulement sur des places libres : tout le groupe tient, sinon refus (jamais d'invité en liste d'attente ; seul, la liste d'attente reste possible) ; chaque invité = sa propre réservation confirmée, rattachée au titulaire (`bookings.guest_of_id`), hors compteur de cours faits ; ajouter quelqu'un après coup = annuler puis réserver de nouveau
+- Annulation d'un groupe : un invité peut être annulé seul (page d'annulation du titulaire) ; le titulaire qui annule emporte ses invités ; le coach qui retire le titulaire ne retire que lui (invités gardés, `nullOnDelete` sur `guest_of_id`, plus aucun mail pour eux)
+- Mails d'un groupe : un seul par titulaire (confirmation, cours modifié / supprimé avec la liste du groupe) ; retrait d'un invité par le coach → mail au titulaire ; jamais de mail à un invité (pas d'adresse)
 - Compte supprimé (par le client ou pour inactivité) → ses réservations restent, détachées du compte (client_id null)
 
 ## Commandes
@@ -61,6 +66,8 @@ mpp\mysql\backup\mysql`
 - Modèles : Course hasMany Booking ; Booking.status = enum BookingStatus (confirmed / waiting) ; cancel_token généré à la création
 - Noms : colonnes `first_name` / `last_name` sur `clients` et `bookings` ; `$model->name` (nom complet, lecture seule) vient du trait `AppModelsConcernsHasFullName` ; mails et salutations par le prénom ; le formulaire de contact et le compte du coach gardent un seul champ `name`
 - Réservation : modale <dialog> (resources/js/booking-dialog.js) → POST /cours/{course}/reservations → BookingRequest → BookingController → action App\Actions\BookCourse (transaction + lockForUpdate)
+- Invités dans le code : champs `booking[guests][i][first_name|last_name]` (règle `list`, lignes renumérotées par booking-dialog.js à partir d'un `<template>`, limite = `data-places-left` − 1, noms rendus après un refus via `data-old-guests`) ; `Booking::guests()` / `holder()` / `isGuest()` (`guest_of_id` rempli ; un invité dont le titulaire a été retiré devient une simple inscription sans adresse) / `hasEmail()` (à vérifier avant tout mail) ; contrôle des places dans BookCourse sous le même verrou (`BookingException::notEnoughPlacesForGuests`) ; le jeton d'annulation d'un invité n'est jamais envoyé par mail, il sert au bouton « Annuler sa place » et redirige vers la page du titulaire ; tout envoi de mail vise `whereNotNull('email')` ; inscrits du coach : « Ajouté(e) par … » sous l'invité, pas de liste sous le titulaire
+- Suggestions de comptes (page Inscrits du coach) : `<datalist id="client-suggestions">` reliée au champ Prénom (`list=`), options « Prénom Nom — email » avec `data-first-name|last-name|email`, préparées par `Coach\BookingController::index` (comptes confirmés, hors inscrits du cours) ; resources/js/client-suggestions.js remplit les 3 champs quand le texte correspond exactement à une option
 - Champs du formulaire de réservation préfixés `booking[...]` et flash `booking_success` / `booking_error` : ne pas mélanger avec le formulaire de contact
 - Annulation : lien à jeton reçu par mail → GET /annulation/{cancel_token} (page de confirmation, ne modifie rien) → POST → CancellationController → action App\Actions\CancelBooking (transaction + lockForUpdate, promotion du 1er en attente)
 - Promotion de la liste d'attente centralisée dans App\Actions\PromoteWaiting (utilisée par CancelBooking et UpdateCourse)
@@ -127,15 +134,14 @@ mpp\mysql\backup\mysql`
 
 ## Bon à savoir
 - `php artisan serve` redémarre tout seul quand `.env` change : attendre 1-2 s avant de tester
-- MySQL de XAMPP : cliquer sur Stop avant d'éteindre le PC ; s'il refuse de démarrer, lancer `C:
-mpp\mysql\bin\mysqld.exe --console` pour lire l'erreur (table système abîmée → remplacer ses fichiers par ceux de `C:
-mpp\mysql\backup\mysql`, après une copie du dossier `data\mysql`)
+- MySQL de XAMPP : cliquer sur Stop avant d'éteindre le PC ; s'il refuse de démarrer, lancer `C:\xampp\mysql\bin\mysqld.exe --console` pour lire l'erreur (table système abîmée → remplacer ses fichiers par ceux de `C:\xampp\mysql\backup\mysql`, après une copie du dossier `data\mysql`)
 - Blade ignore une directive collée à un mot (`mail@endif` est lu comme une adresse email) : laisser un espace ou utiliser `{{ condition ? '…' : '' }}`
 - Client `mysql` : utiliser `-h 127.0.0.1`, avec `localhost` la connexion est refusée (erreur 2002)
 - Ne jamais nommer une table `sessions` : elle existe déjà (sessions Laravel, `SESSION_DRIVER=database`) → les cours s'appellent `courses`
 - Sous PowerShell, git écrit ses messages normaux sur stderr : un « exit code » d'erreur ne veut pas forcément dire que la commande a échoué
 - `$deleteWhenMissingModels` ne marche pas sur un Mailable (seulement sur une classe Job) : un mail dont la réservation a été supprimée avant l'envoi part directement dans failed_jobs, sans nouvel essai ; c'est accepté, le planificateur vide failed_jobs
 - Lighthouse : le lancer avec Vite arrêté et après `npm run build` (en dev, les fichiers non compressés faussent la note de performance), en navigation privée ; dernier résultat 98/100/100/100 (30/10/2026, avec photos et animations) ; si « Minify JavaScript ~200 Ko » ou « 3rd parties » apparaissent, c'est que Vite tournait encore
+- `npm run build` : le lancer depuis `C:\xampp\...` (C majuscule) ; si VS Code a ouvert le projet en `c:\` minuscule, Vite n'inclut pas les polices de node_modules et écrit un chemin du PC dans le CSS (site en Arial une fois en ligne, 23/11/2026) ; vérifier après le build : `public/build/assets` contient des `.woff2`
 - Conversion d'images : PHP de XAMPP sans WebP → utiliser sharp (Node) depuis un dossier temporaire, hors des dépendances du projet ; seules les images converties sont commitées
 - Les navigateurs gardent le favicon en cache : le vérifier en navigation privée
 - Vérifier les failles des dépendances avant une mise en ligne : `npm audit` et `composer audit`

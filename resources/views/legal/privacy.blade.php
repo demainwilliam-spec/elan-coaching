@@ -8,7 +8,7 @@
     <article class="legal-page">
         <h1>Politique de confidentialité</h1>
 
-        <p class="legal-updated">Dernière mise à jour : 11 novembre 2026</p>
+        <p class="legal-updated">Dernière mise à jour : 29 novembre 2026</p>
 
         <p>
             JF Coaching collecte le minimum de données nécessaires pour vous répondre et gérer vos réservations.
@@ -35,9 +35,16 @@
 
         <h3>Réservation d'un cours collectif</h3>
         <ul>
-            <li><strong>Données :</strong> prénom, nom, adresse email, cours choisi, place confirmée ou position sur la liste d'attente.</li>
+            <li><strong>Données :</strong> prénom, nom, adresse email, cours choisi, place confirmée ou position sur la liste d'attente. Quand le coach vous inscrit lui-même, l'adresse email est facultative : sans elle, vous ne recevez aucun email du site.</li>
             <li><strong>Pourquoi :</strong> gérer votre réservation, vous prévenir si une place se libère ou si le cours change (base légale : l'exécution du service que vous demandez).</li>
             <li><strong>Durée :</strong> supprimées immédiatement si vous annulez, et automatiquement 6 mois après la date du cours.</li>
+        </ul>
+
+        <h3>Personnes ajoutées à une réservation</h3>
+        <ul>
+            <li><strong>Données :</strong> prénom et nom seulement, sans adresse email, indiqués par la personne qui réserve. Celle-ci s'engage à prévenir les personnes qu'elle ajoute.</li>
+            <li><strong>Pourquoi :</strong> leur réserver une place et permettre au coach de savoir qui vient (base légale : l'exécution du service demandé). Les emails qui les concernent sont envoyés à la personne qui a réservé.</li>
+            <li><strong>Durée :</strong> la même que pour une réservation : supprimées immédiatement en cas d'annulation, et automatiquement 6 mois après la date du cours.</li>
         </ul>
 
         <h3>Compte client (nécessaire pour réserver en ligne)</h3>

@@ -3,7 +3,13 @@
 @section('content')
     <p style="margin: 0 0 16px;">Bonjour {{ $name }},</p>
 
-    <p style="margin: 0;"><strong>Le cours suivant est annulé</strong>, votre inscription l'est donc aussi :</p>
+    <p style="margin: 0;">
+        @if ($guestNames)
+            <strong>Le cours suivant est annulé</strong>, votre inscription et celles de {{ $guestNames }} le sont donc aussi :
+        @else
+            <strong>Le cours suivant est annulé</strong>, votre inscription l'est donc aussi :
+        @endif
+    </p>
 
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 24px 0;">
         <tr>

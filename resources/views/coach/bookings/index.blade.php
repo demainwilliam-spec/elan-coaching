@@ -44,8 +44,23 @@
         <div class="form-row">
             <div class="form-field @error('first_name') has-error @enderror">
                 <label for="first_name">Prénom</label>
-                <input type="text" id="first_name" name="first_name" value="{{ old('first_name') }}" required maxlength="100">
+                {{-- list="client-suggestions" : relie le champ à la <datalist> ci-dessous ; le navigateur propose
+                     les comptes qui contiennent le texte tapé. autocomplete="off" : pas de mélange avec
+                     les prénoms déjà tapés que le navigateur retient --}}
+                <input type="text" id="first_name" name="first_name" value="{{ old('first_name') }}" required maxlength="100"
+                    list="client-suggestions" autocomplete="off" data-client-suggest>
                 @error('first_name') <p class="form-error">{{ $message }}</p> @enderror
+
+                {{-- <datalist> : suggestions natives du navigateur (aucune bibliothèque). Chaque option garde
+                     prénom / nom / email en data-*, que resources/js/client-suggestions.js recopie dans les champs --}}
+                <datalist id="client-suggestions">
+                    @foreach ($clients as $client)
+                        <option value="{{ $client->name }} — {{ $client->email }}"
+                            data-first-name="{{ $client->first_name }}"
+                            data-last-name="{{ $client->last_name }}"
+                            data-email="{{ $client->email }}"></option>
+                    @endforeach
+                </datalist>
             </div>
 
             <div class="form-field @error('last_name') has-error @enderror">
@@ -56,15 +71,12 @@
         </div>
 
         <div class="form-field @error('email') has-error @enderror">
-            <label for="email">Email</label>
-            <input type="email" id="email" name="email" value="{{ old('email') }}" required maxlength="254">
+            <label for="email">Email (facultatif)</label>
+            <input type="email" id="email" name="email" value="{{ old('email') }}" maxlength="254">
             @error('email') <p class="form-error">{{ $message }}</p> @enderror
         </div>
 
-        <p class="booking-notice">
-            Mêmes règles qu'en ligne : place confirmée s'il en reste, sinon liste d'attente.
-            La personne reçoit un mail avec son lien d'annulation.
-        </p>
+        {{-- Pas de texte d'explication : le message affiché après l'inscription (ou le refus) dit ce qui s'est passé --}}
 
         <div class="button-row">
             <button type="submit" class="btn">Inscrire</button>

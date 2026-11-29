@@ -16,6 +16,10 @@
 <p style="margin: 24px 0 8px; font-size: 14px; color: #555;">
     {{-- Date limite en toutes lettres : « jusqu'au mardi 3 novembre à 12h00 » --}}
     Un empêchement ? Annulation possible jusqu'au {{ $course->cancellationDeadline()->translatedFormat('l j F \à H\hi') }} :
+    {{-- Groupe : le même lien permet de n'annuler qu'une des personnes ajoutées --}}
+    @if ($booking->guests->isNotEmpty())
+        pour tout le groupe ou seulement pour une des personnes ajoutées.
+    @endif
 </p>
 {{-- route() donne une URL absolue, construite avec APP_URL (le worker n'a pas de requête HTTP pour deviner l'adresse) --}}
 <a href="{{ route('bookings.cancel', $booking->cancel_token) }}"

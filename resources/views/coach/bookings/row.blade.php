@@ -7,14 +7,46 @@
             @endif
             {{ $booking->last_name }} {{ $booking->first_name }}
         </p>
-        {{-- mailto: : un clic ouvre la messagerie du téléphone avec l'adresse déjà remplie --}}
-        <p class="course-meta"><a href="mailto:{{ $booking->email }}">{{ $booking->email }}</a></p>
+
+        @if ($booking->hasEmail())
+            {{-- mailto: : un clic ouvre la messagerie du téléphone avec l'adresse déjà remplie --}}
+            <p class="course-meta"><a href="mailto:{{ $booking->email }}">{{ $booking->email }}</a></p>
+        @elseif ($booking->holder)
+            {{-- Invité : pas d'adresse, on montre la personne qui l'a inscrit (et qui reçoit les mails pour lui) --}}
+            <p class="course-meta">
+                Ajouté(e) par {{ $booking->holder->name }} ·
+                <a href="mailto:{{ $booking->holder->email }}">{{ $booking->holder->email }}</a>
+            </p>
+        @else
+            {{-- Inscrit(e) par le coach sans email, ou invité dont le titulaire a été retiré --}}
+            <p class="course-meta">Sans adresse email</p>
+        @endif
+
+        {{-- Pas de liste des invités sous le titulaire : chaque invité affiche déjà « Ajouté(e) par … » --}}
+
         <p class="course-meta">Inscrit(e) le {{ $booking->created_at->translatedFormat('j F à H\hi') }}</p>
     </div>
 
+    {{-- Question posée avant le retrait (selon qui reçoit le mail, et ce que deviennent les invités) --}}
+    @php
+        if ($course->hasEnded()) {
+            $consequence = 'Son compteur de cours baissera, sans mail.';
+        } elseif (! $booking->hasEmail()) {
+            $consequence = $booking->holder ? 'Un mail le signalera à '.$booking->holder->name.'.' : 'Aucun mail (pas d\'adresse).';
+        } else {
+            $consequence = 'Un mail le lui signalera.';
+            if ($booking->guests->isNotEmpty()) {
+                // Sans les noms : le message reste court, même pour un grand groupe
+                $consequence .= $booking->guests->count() > 1
+                    ? ' Les personnes qu\'il/elle a ajoutées garderont leur place.'
+                    : ' La personne qu\'il/elle a ajoutée gardera sa place.';
+            }
+        }
+    @endphp
+
     {{-- data-confirm : question posée avant l'envoi par resources/js/confirm-forms.js ; {{ }} échappe le texte (nom avec apostrophe compris) --}}
     <form method="POST" action="{{ route('coach.bookings.destroy', $booking) }}"
-        data-confirm="{{ 'Retirer '.$booking->name.' du cours ? '.($course->hasEnded() ? 'Son compteur de cours baissera, sans mail.' : 'Un mail le lui signalera.') }}">
+        data-confirm="{{ 'Retirer '.$booking->name.' du cours ? '.$consequence }}">
         @csrf
         @method('DELETE')
         <button type="submit" class="btn btn-danger btn-small">Retirer</button>

@@ -24,6 +24,7 @@ class CourseCancelled extends Mailable implements ShouldQueueAfterCommit
         public string $courseWhen,       // date déjà mise en forme ("Mardi 3 novembre à 18h30")
         public string $courseLocation,
         public ?string $coachMessage,    // pas "$message" : ce nom est réservé dans les vues d'email
+        public ?string $guestNames = null, // personnes ajoutées par ce titulaire ("Bob Martin et Claire Dupont")
     ) {
     }
 

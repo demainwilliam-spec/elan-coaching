@@ -19,7 +19,8 @@ class AccountController extends Controller
             // whereHas : seulement les réservations dont le cours n'a pas encore commencé
             ->whereHas('course', fn (Builder $query) => $query->where('starts_at', '>', now()))
             // with('course') : charge tous les cours en une requête (sinon une requête par réservation dans la vue)
-            ->with('course')
+            // (guests : les personnes ajoutées, affichées sous le statut)
+            ->with(['course', 'guests'])
             ->get()
             // sortBy sur la collection : tri par date du cours (le cours est dans une autre table)
             ->sortBy('course.starts_at');

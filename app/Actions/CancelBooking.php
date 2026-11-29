@@ -20,8 +20,11 @@ class CancelBooking
 
     /**
      * Annule une réservation. Si elle était confirmée, la première personne en attente prend la place.
+     * Annulée par le titulaire lui-même, elle emporte celles de ses invités (sinon ils resteraient inscrits
+     * sans personne pour les gérer) ; chaque place libérée fait monter quelqu'un de la liste d'attente.
      *
-     * @param  bool  $byCoach  retrait par le coach : pas de limite de midi, et la personne est prévenue par mail
+     * @param  bool  $byCoach  retrait par le coach : pas de limite de midi, la personne est prévenue par mail,
+     *                         et seule la personne visée est retirée (ses invités gardent leur place)
      * @return Booking|null la réservation promue, ou null si personne ne l'a été
      *
      * @throws BookingException si l'heure limite (midi le jour du cours) est passée ou si la réservation est déjà annulée
@@ -43,6 +46,16 @@ class CancelBooking
                 throw BookingException::alreadyCancelled();
             }
 
+            // Lus avant la suppression, pour le mail de retrait : après, le lien guest_of_id est effacé
+            $holder = $booking->holder;             // le titulaire, si c'est un invité
+            $guestNames = $booking->guests->map->name->all(); // ses invités, si c'est un titulaire (tableau de noms)
+
+            // Le titulaire annule : ses invités partent avec lui, dans la même transaction (tout ou rien).
+            // guests()->delete() : une seule requête DELETE ... WHERE guest_of_id = ...
+            if (! $byCoach) {
+                $booking->guests()->delete();
+            }
+
             $booking->delete();
 
             // Cours déjà compté (absent retiré par le coach après le cours) : le compteur redescend
@@ -55,17 +68,24 @@ class CancelBooking
                 return null;
             }
 
-            if ($byCoach) {
+            // Qui prévenir : la personne elle-même, ou le titulaire pour un invité (qui n'a pas d'adresse).
+            // Personne sans adresse (inscrite par le coach, ou invité dont le titulaire a été retiré) : aucun mail
+            $recipient = $booking->isGuest() ? $holder : $booking;
+
+            // ?-> : si $recipient est null, l'expression vaut null (donc fausse) sans erreur
+            if ($byCoach && $recipient?->hasEmail()) {
                 // Valeurs simples, comme CourseCancelled : la réservation n'existera plus quand le worker enverra le mail
-                Mail::to($booking->email)->send(new BookingRemoved(
-                    $booking->first_name,
+                Mail::to($recipient->email)->send(new BookingRemoved(
+                    $recipient->first_name,
                     $course->title,
                     ucfirst($course->starts_at->translatedFormat('l j F \à H\hi')),
                     $course->location,
+                    removedGuest: $booking->isGuest() ? $booking->name : null,
+                    keptGuests: $guestNames,
                 ));
             }
 
-            // Place confirmée libérée → le 1er en attente est promu (et prévenu par mail).
+            // Place(s) confirmée(s) libérée(s) → autant de personnes en attente promues (et prévenues par mail).
             // Place en attente supprimée → aucune place libre, rien ne se passe : les suivants avancent seuls
             return $this->promoteWaiting->handle($course)->first();
         });
