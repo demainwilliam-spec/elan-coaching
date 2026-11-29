@@ -8,19 +8,18 @@
             {{ $booking->last_name }} {{ $booking->first_name }}
         </p>
 
-        @if ($booking->isGuest())
-            {{-- Invité : pas d'adresse, on montre la personne qui l'a inscrit (et qui reçoit les mails pour lui) --}}
-            @if ($booking->holder)
-                <p class="course-meta">
-                    Ajouté(e) par {{ $booking->holder->name }} ·
-                    <a href="mailto:{{ $booking->holder->email }}">{{ $booking->holder->email }}</a>
-                </p>
-            @else
-                <p class="course-meta">Personne ajoutée, sans adresse : la personne qui l'avait inscrite n'est plus inscrite.</p>
-            @endif
-        @else
+        @if ($booking->hasEmail())
             {{-- mailto: : un clic ouvre la messagerie du téléphone avec l'adresse déjà remplie --}}
             <p class="course-meta"><a href="mailto:{{ $booking->email }}">{{ $booking->email }}</a></p>
+        @elseif ($booking->holder)
+            {{-- Invité : pas d'adresse, on montre la personne qui l'a inscrit (et qui reçoit les mails pour lui) --}}
+            <p class="course-meta">
+                Ajouté(e) par {{ $booking->holder->name }} ·
+                <a href="mailto:{{ $booking->holder->email }}">{{ $booking->holder->email }}</a>
+            </p>
+        @else
+            {{-- Inscrit(e) par le coach sans email, ou invité dont le titulaire a été retiré --}}
+            <p class="course-meta">Sans adresse email</p>
         @endif
 
         {{-- Pas de liste des invités sous le titulaire : chaque invité affiche déjà « Ajouté(e) par … » --}}
@@ -32,7 +31,7 @@
     @php
         if ($course->hasEnded()) {
             $consequence = 'Son compteur de cours baissera, sans mail.';
-        } elseif ($booking->isGuest()) {
+        } elseif (! $booking->hasEmail()) {
             $consequence = $booking->holder ? 'Un mail le signalera à '.$booking->holder->name.'.' : 'Aucun mail (pas d\'adresse).';
         } else {
             $consequence = 'Un mail le lui signalera.';

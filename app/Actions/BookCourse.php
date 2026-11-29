@@ -25,20 +25,24 @@ class BookCourse
      * $guests : personnes sans compte inscrites en même temps (chacune a sa propre réservation, rattachée
      * à celle du titulaire par guest_of_id). Seulement sur des places libres : tout le groupe, ou personne.
      *
+     * $email : null quand le coach inscrit une personne sans adresse (seulement sur une place libre).
+     *
      * @param  list<array{first_name: string, last_name: string}>  $guests
      *
-     * @throws BookingException si le cours a commencé, si l'email (ou le compte) est déjà inscrit,
-     *                          ou s'il n'y a pas assez de places libres pour le groupe
+     * @throws BookingException si le cours a commencé, si l'email (ou le compte, ou le nom sans email) est déjà inscrit,
+     *                          s'il n'y a pas assez de places libres pour le groupe, ou si le cours est complet sans email
      */
-    public function handle(Course $course, string $firstName, string $lastName, string $email, ?Client $client = null, array $guests = []): Booking
+    public function handle(Course $course, string $firstName, string $lastName, ?string $email, ?Client $client = null, array $guests = []): Booking
     {
         // Email normalisé : "  Alice@Mail.com " et "alice@mail.com" sont la même personne,
-        // quelle que soit la base (la collation _ci de MariaDB n'existe pas en SQLite)
-        $email = Str::lower(trim($email));
+        // quelle que soit la base (la collation _ci de MariaDB n'existe pas en SQLite).
+        // ?: null : une chaîne vide ("" après trim) devient null, c'est-à-dire « pas d'adresse »
+        $email = $email === null ? null : (Str::lower(trim($email)) ?: null);
 
         // ?-> : vaut null si $client est null ; ?? : sinon, on cherche un compte confirmé avec cette adresse
-        // value('id') : récupère seulement la colonne id de la première ligne (ou null)
-        $clientId = $client?->id ?? Client::where('email', $email)->whereNotNull('email_verified_at')->value('id');
+        // value('id') : récupère seulement la colonne id de la première ligne (ou null). Sans adresse : aucun compte
+        $clientId = $client?->id
+            ?? ($email === null ? null : Client::where('email', $email)->whereNotNull('email_verified_at')->value('id'));
 
         try {
             // Transaction : tout ce qui est dans la fonction est enregistré ensemble, ou pas du tout
@@ -61,6 +65,23 @@ class BookCourse
                 $confirmed = $course->bookings()->where('status', BookingStatus::Confirmed)->count();
 
                 $free = max(0, $course->capacity - $confirmed);
+
+                if ($email === null) {
+                    // Sans adresse, la personne ne serait pas prévenue si une place se libère : place libre obligatoire
+                    if ($free === 0) {
+                        throw BookingException::waitingListNeedsEmail();
+                    }
+
+                    // Doublon (double clic, ou personne déjà ajoutée comme invitée) : l'index unique ne voit pas
+                    // les emails vides, on compare donc les noms, sans tenir compte des majuscules ni des espaces
+                    $same = fn (string $a, string $b) => Str::lower(trim($a)) === Str::lower(trim($b));
+                    $duplicate = $course->bookings()->whereNull('email')->get()
+                        ->contains(fn (Booking $b) => $same($b->first_name, $firstName) && $same($b->last_name, $lastName));
+
+                    if ($duplicate) {
+                        throw BookingException::alreadyBookedByName("{$firstName} {$lastName}");
+                    }
+                }
 
                 // Avec des invités : la personne qui réserve + chaque invité doivent tous avoir une place libre
                 if ($guests !== [] && count($guests) + 1 > $free) {
@@ -102,8 +123,9 @@ class BookCourse
         $client?->markActive();
 
         // Pas de mail si le compte rattaché a décoché « Recevoir un mail de confirmation » (Mon profil) ;
-        // sans compte (inscription par le coach), le mail part toujours. ?? true : pas de compte → on envoie
-        if ($booking->client?->booking_emails ?? true) {
+        // sans compte (inscription par le coach), le mail part toujours. ?? true : pas de compte → on envoie.
+        // Sans adresse (inscription par le coach), aucun mail possible
+        if ($booking->hasEmail() && ($booking->client?->booking_emails ?? true)) {
             // Mailable "ShouldQueue" : send() le place en queue, le worker (php artisan queue:work) l'enverra
             Mail::to($booking->email)->send(new BookingReceived($booking));
         }

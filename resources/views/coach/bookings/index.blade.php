@@ -56,15 +56,12 @@
         </div>
 
         <div class="form-field @error('email') has-error @enderror">
-            <label for="email">Email</label>
-            <input type="email" id="email" name="email" value="{{ old('email') }}" required maxlength="254">
+            <label for="email">Email (facultatif)</label>
+            <input type="email" id="email" name="email" value="{{ old('email') }}" maxlength="254">
             @error('email') <p class="form-error">{{ $message }}</p> @enderror
         </div>
 
-        <p class="booking-notice">
-            Mêmes règles qu'en ligne : place confirmée s'il en reste, sinon liste d'attente.
-            La personne reçoit un mail avec son lien d'annulation.
-        </p>
+        {{-- Pas de texte d'explication : le message affiché après l'inscription (ou le refus) dit ce qui s'est passé --}}
 
         <div class="button-row">
             <button type="submit" class="btn">Inscrire</button>

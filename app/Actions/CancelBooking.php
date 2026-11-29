@@ -69,10 +69,11 @@ class CancelBooking
             }
 
             // Qui prévenir : la personne elle-même, ou le titulaire pour un invité (qui n'a pas d'adresse).
-            // Invité dont le titulaire a déjà été retiré : personne à prévenir
+            // Personne sans adresse (inscrite par le coach, ou invité dont le titulaire a été retiré) : aucun mail
             $recipient = $booking->isGuest() ? $holder : $booking;
 
-            if ($byCoach && $recipient !== null) {
+            // ?-> : si $recipient est null, l'expression vaut null (donc fausse) sans erreur
+            if ($byCoach && $recipient?->hasEmail()) {
                 // Valeurs simples, comme CourseCancelled : la réservation n'existera plus quand le worker enverra le mail
                 Mail::to($recipient->email)->send(new BookingRemoved(
                     $recipient->first_name,
