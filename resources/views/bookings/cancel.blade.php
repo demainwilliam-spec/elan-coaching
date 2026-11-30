@@ -38,12 +38,13 @@
                 </p>
                 <p class="course-meta">{{ $course->location }}</p>
                 <p class="course-description">
-                    @if ($guests->isNotEmpty())
-                        {{ $guests->count() + 1 }} places confirmées : {{ $booking->name }} (vous), {{ $guests->map->name->join(', ') }}.
-                    @elseif ($booking->status === \App\Enums\BookingStatus::Confirmed)
+                    @if ($booking->status === \App\Enums\BookingStatus::Confirmed)
                         Place confirmée au nom de {{ $booking->name }}.
                     @else
                         {{ $booking->first_name }}, vous êtes n°{{ $booking->waitingPosition() }} sur la liste d'attente.
+                    @endif
+                    @if ($guests->isNotEmpty())
+                        Personnes ajoutées : {{ $booking->guestsWithStatus() }}.
                     @endif
                 </p>
             </div>
@@ -84,7 +85,7 @@
                         @csrf
                         <button type="submit" class="btn btn-secondary">
                             @if ($guests->isNotEmpty())
-                                Tout annuler ({{ $guests->count() + 1 }} places)
+                                Tout annuler ({{ $guests->count() + 1 }} personnes)
                             @else
                                 Annuler aussi ma place
                             @endif
@@ -96,7 +97,7 @@
                         @csrf
                         <button type="submit" class="btn">
                             @if ($guests->isNotEmpty())
-                                Tout annuler ({{ $guests->count() + 1 }} places)
+                                Tout annuler ({{ $guests->count() + 1 }} personnes)
                             @else
                                 Confirmer l'annulation
                             @endif

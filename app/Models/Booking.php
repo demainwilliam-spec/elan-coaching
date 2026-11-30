@@ -19,6 +19,9 @@ class Booking extends Model
 
     // Durée de conservation annoncée dans la politique de confidentialité
     public const RETENTION_MONTHS = 6;
+
+    // Personnes qu'un client peut ajouter à sa réservation (demande du coach, 30/11/2026)
+    public const MAX_GUESTS = 5;
     // course_id absent volontairement : on crée via $course->bookings()->create([...]), qui le remplit
     protected $fillable = [
         'client_id', // null pour une réservation sans compte
@@ -98,6 +101,18 @@ class Booking extends Model
     public function isGuest(): bool
     {
         return $this->guest_of_id !== null;
+    }
+
+    // Les invités de ce titulaire avec leur situation, pour les mails et les pages :
+    // « Bob Martin et Claire Dupont (liste d'attente, n°2) ». Chaîne vide sans invité.
+    // join(', ', ' et ') : virgules, sauf « et » avant le dernier
+    public function guestsWithStatus(): string
+    {
+        return $this->guests
+            ->map(fn (Booking $guest) => $guest->status === BookingStatus::Confirmed
+                ? $guest->name
+                : "{$guest->name} (liste d'attente, n°{$guest->waitingPosition()})")
+            ->join(', ', ' et ');
     }
 
     // Peut-on lui écrire ? Faux pour un invité, ou une personne inscrite par le coach sans email

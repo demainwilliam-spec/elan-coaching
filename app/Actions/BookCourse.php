@@ -23,14 +23,15 @@ class BookCourse
      * rattachée au compte confirmé qui a la même adresse, s'il existe (même règle que VerifyClientEmail).
      *
      * $guests : personnes sans compte inscrites en même temps (chacune a sa propre réservation, rattachée
-     * à celle du titulaire par guest_of_id). Seulement sur des places libres : tout le groupe, ou personne.
+     * à celle du titulaire par guest_of_id). Places libres dans l'ordre, les suivants en liste d'attente
+     * (Booking::MAX_GUESTS au plus, contrôlé par BookingRequest).
      *
      * $email : null quand le coach inscrit une personne sans adresse (seulement sur une place libre).
      *
      * @param  list<array{first_name: string, last_name: string}>  $guests
      *
      * @throws BookingException si le cours a commencé, si l'email (ou le compte, ou le nom sans email) est déjà inscrit,
-     *                          s'il n'y a pas assez de places libres pour le groupe, ou si le cours est complet sans email
+     *                          ou si le cours est complet sans email
      */
     public function handle(Course $course, string $firstName, string $lastName, ?string $email, ?Client $client = null, array $guests = []): Booking
     {
@@ -83,11 +84,6 @@ class BookCourse
                     }
                 }
 
-                // Avec des invités : la personne qui réserve + chaque invité doivent tous avoir une place libre
-                if ($guests !== [] && count($guests) + 1 > $free) {
-                    throw BookingException::notEnoughPlacesForGuests($free);
-                }
-
                 $status = $free > 0
                     ? BookingStatus::Confirmed
                     : BookingStatus::Waiting;
@@ -100,15 +96,19 @@ class BookCourse
                     'status' => $status,
                 ]);
 
-                // Invités : sans compte ni email, toujours confirmés (le contrôle ci-dessus le garantit).
+                // Invités : sans compte ni email. Places dans l'ordre (demande du coach, 30/11/2026) : le titulaire
+                // d'abord, puis chaque invité dans l'ordre du formulaire ; quand il n'y a plus de place libre,
+                // les suivants vont en liste d'attente, derrière le titulaire (leur id plus grand fixe leur rang).
                 // Créés depuis le cours (qui remplit course_id), rattachés au titulaire par guest_of_id
+                $free--; // une place de moins si le titulaire en a eu une (sinon $free devient négatif : tout le monde attend)
                 foreach ($guests as $guest) {
                     $course->bookings()->create([
                         'guest_of_id' => $booking->id,
                         'first_name' => $guest['first_name'],
                         'last_name' => $guest['last_name'],
-                        'status' => BookingStatus::Confirmed,
+                        'status' => $free > 0 ? BookingStatus::Confirmed : BookingStatus::Waiting,
                     ]);
+                    $free--;
                 }
 
                 return $booking;

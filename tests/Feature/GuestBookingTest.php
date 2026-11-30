@@ -102,7 +102,8 @@ class GuestBookingTest extends TestCase
 
         $this->bookWithGuests($course, [['Bob', 'Martin'], ['Claire', 'Dupont']])
             ->assertRedirect('/#cours')
-            ->assertSessionHas('booking_success', fn (string $m) => str_contains($m, 'vous et Bob Martin et Claire Dupont'));
+            ->assertSessionHas('booking_success', fn (string $m) => str_contains($m, 'Votre place pour le cours')
+                && str_contains($m, 'Personnes ajoutées : Bob Martin et Claire Dupont.'));
 
         $holder = Booking::firstWhere('email', 'alice@test.be');
         $this->assertSame(BookingStatus::Confirmed, $holder->status);
@@ -129,44 +130,101 @@ class GuestBookingTest extends TestCase
 
         $mail = new BookingReceived($holder);
         $mail->assertHasSubject("Réservations confirmées : Cross-training du {$course->starts_at->translatedFormat('j F')}");
-        $mail->assertSeeInHtml('Alice Dupont (vous), Bob Martin');
+        $mail->assertSeeInHtml('Votre place est confirmée');
+        $mail->assertSeeInHtml('Personnes ajoutées : Bob Martin.');
     }
 
-    public function test_le_groupe_doit_tenir_dans_les_places_libres(): void
+    public function test_les_places_libres_vont_dans_l_ordre_puis_la_liste_d_attente(): void
     {
         $course = $this->makeCourse(capacity: 3);
         (new BookCourse)->handle($course, 'Zoé', 'Autre', 'zoe@test.be'); // 2 places libres
 
-        // 3 personnes pour 2 places : tout est refusé, personne n'est inscrit
-        $this->bookWithGuests($course, [['Bob', 'Martin'], ['Claire', 'Dupont']])
-            ->assertSessionHas('booking_error', 'Il ne reste que 2 places : vous pouvez ajouter au maximum 1 personne.');
-        $this->assertSame(1, Booking::count());
+        // 4 personnes pour 2 places : Alice et Bob ont une place, Claire puis David attendent (dans cet ordre)
+        $this->bookWithGuests($course, [['Bob', 'Martin'], ['Claire', 'Dupont'], ['David', 'Petit']])
+            ->assertSessionHas('booking_success', fn (string $m) => str_contains($m, 'Votre place pour le cours')
+                && str_contains($m, "Personnes ajoutées : Bob Martin, Claire Dupont (liste d'attente, n°1) et David Petit (liste d'attente, n°2)."));
 
-        // 2 personnes pour 2 places : accepté
-        $this->bookWithGuests($course, [['Bob', 'Martin']])->assertSessionHas('booking_success');
-        $this->assertSame(3, Booking::where('status', BookingStatus::Confirmed)->count());
+        $status = fn (string $first) => Booking::firstWhere('first_name', $first)->status;
+        $this->assertSame(BookingStatus::Confirmed, $status('Alice'));
+        $this->assertSame(BookingStatus::Confirmed, $status('Bob'));
+        $this->assertSame(1, Booking::firstWhere('first_name', 'Claire')->waitingPosition());
+        $this->assertSame(2, Booking::firstWhere('first_name', 'David')->waitingPosition());
     }
 
-    public function test_pas_d_invite_en_liste_d_attente(): void
+    public function test_sur_un_cours_complet_tout_le_groupe_attend_a_la_suite(): void
     {
         $course = $this->makeCourse(capacity: 1);
         (new BookCourse)->handle($course, 'Zoé', 'Autre', 'zoe@test.be'); // cours complet
+        (new BookCourse)->handle($course, 'Yann', 'Autre', 'yann@test.be'); // n°1 en attente
 
         $this->bookWithGuests($course, [['Bob', 'Martin']])
-            ->assertSessionHas('booking_error', fn (string $m) => str_contains($m, 'Ce cours est complet'))
-            ->assertSessionHasInput('booking.course_id', $course->id); // la modale se rouvre sur ce cours
-        $this->assertSame(1, Booking::count());
+            ->assertSessionHas('booking_success', fn (string $m) => str_contains($m, "vous êtes n°2 sur la liste d'attente")
+                && str_contains($m, "Bob Martin (liste d'attente, n°3)"));
 
-        // Seul(e) : la liste d'attente reste possible
-        $this->bookWithGuests($course, [])->assertSessionHas('booking_success', fn (string $m) => str_contains($m, "liste d'attente"));
+        $holder = Booking::firstWhere('email', 'alice@test.be');
+        $mail = new BookingReceived($holder);
+        $mail->assertHasSubject("Liste d'attente : Cross-training du {$course->starts_at->translatedFormat('j F')}");
+        $mail->assertSeeInHtml("Bob Martin (liste d'attente, n°3)"); // échappé par {{ }} dans le mail : comparaison échappée
     }
 
-    public function test_il_reste_une_seule_place(): void
+    public function test_le_mail_previent_qu_un_invite_attend(): void
     {
         $course = $this->makeCourse(capacity: 1);
+        $client = Client::factory()->create(['first_name' => 'Alice', 'last_name' => 'Dupont']);
+        $holder = (new BookCourse)->handle($course, 'Alice', 'Dupont', $client->email, $client, [
+            ['first_name' => 'Bob', 'last_name' => 'Martin'],
+        ]);
 
-        $this->bookWithGuests($course, [['Bob', 'Martin']])
-            ->assertSessionHas('booking_error', "Il ne reste qu'une place : vous pouvez réserver pour vous, mais pas ajouter de personne.");
+        $mail = new BookingReceived($holder);
+        $mail->assertHasSubject("Réservation confirmée : Cross-training du {$course->starts_at->translatedFormat('j F')}");
+        $mail->assertSeeInHtml("Bob Martin (liste d'attente, n°1)");
+        $mail->assertSeeInHtml('vous êtes prévenu(e) par mail');
+    }
+
+    public function test_au_plus_cinq_personnes_ajoutees(): void
+    {
+        $course = $this->makeCourse(capacity: 20);
+        $six = array_map(fn (int $i) => ["Invité{$i}", 'Test'], range(1, 6));
+
+        $this->bookWithGuests($course, $six)
+            ->assertSessionHas('booking_error', 'Vous pouvez ajouter au maximum 5 personnes.');
+        $this->assertSame(0, Booking::count());
+
+        $this->bookWithGuests($course, array_slice($six, 0, 5))->assertSessionHas('booking_success');
+        $this->assertSame(6, Booking::count());
+    }
+
+    public function test_un_invite_promu_est_annonce_a_son_titulaire(): void
+    {
+        $course = $this->makeCourse(capacity: 2);
+        $zoe = (new BookCourse)->handle($course, 'Zoé', 'Autre', 'zoe@test.be');
+        $this->bookWithGuests($course, [['Bob', 'Martin']]); // Alice confirmée, Bob en attente
+        $bob = Booking::firstWhere('first_name', 'Bob');
+        $alice = Booking::firstWhere('email', 'alice@test.be');
+
+        (new CancelBooking)->handle($zoe);
+
+        $this->assertSame(BookingStatus::Confirmed, $bob->fresh()->status);
+        Mail::assertQueued(BookingPromoted::class, fn (BookingPromoted $mail) => $mail->hasTo('alice@test.be') && $mail->booking->is($bob));
+
+        // Contenu : adressé à Alice, avec SON lien d'annulation (jamais le jeton de l'invité)
+        $mail = new BookingPromoted($bob->fresh());
+        $mail->assertHasSubject("Une place s'est libérée pour Bob Martin au cours Cross-training du {$course->starts_at->translatedFormat('j F')}", false);
+        $mail->assertSeeInHtml('Bonjour Alice,');
+        $mail->assertSeeInHtml('Bob Martin, que vous aviez ajouté(e)');
+        $mail->assertSeeInHtml(route('bookings.cancel', $alice->cancel_token));
+        $mail->assertDontSeeInHtml($bob->cancel_token);
+    }
+
+    public function test_la_modale_garde_les_invites_sur_un_cours_complet(): void
+    {
+        $course = $this->makeCourse(capacity: 1);
+        (new BookCourse)->handle($course, 'Zoé', 'Autre', 'zoe@test.be');
+        $client = Client::factory()->create();
+
+        $this->actingAs($client, 'client')->get('/')
+            ->assertSee('data-max-guests="5"', false)
+            ->assertSee('data-places-left="0"', false);
     }
 
     public function test_un_invite_sans_nom_est_refuse(): void
@@ -233,9 +291,10 @@ class GuestBookingTest extends TestCase
 
         $this->get(route('bookings.cancel', $holder->cancel_token))
             ->assertOk()
-            ->assertSee('3 places confirmées : Alice Dupont (vous), Bob Martin, Claire Dupont.')
+            ->assertSee('Place confirmée au nom de Alice Dupont.')
+            ->assertSee('Personnes ajoutées : Bob Martin et Claire Dupont.')
             ->assertSee(route('bookings.destroy', $bob->cancel_token)) // bouton « Annuler sa place »
-            ->assertSee('Tout annuler (3 places)');
+            ->assertSee('Tout annuler (3 personnes)');
 
         // Le jeton d'un invité mène à la page du titulaire
         $this->get(route('bookings.cancel', $bob->cancel_token))
@@ -252,7 +311,7 @@ class GuestBookingTest extends TestCase
         $this->followingRedirects()->post(route('bookings.destroy', $bob->cancel_token))
             ->assertSee('Place annulée')
             ->assertSee('Votre place reste confirmée.')
-            ->assertSeeInOrder(['Terminé', 'Tout annuler (2 places)'])
+            ->assertSeeInOrder(['Terminé', 'Tout annuler (2 personnes)'])
             ->assertDontSee('Garder ma réservation');
 
         // Dernier invité retiré : le bouton d'annulation parle de la place du titulaire seule
@@ -295,7 +354,7 @@ class GuestBookingTest extends TestCase
 
         $this->actingAs($holder->client, 'client')
             ->get(route('account.show'))
-            ->assertSee('+ Bob Martin, Claire Dupont');
+            ->assertSee('+ Bob Martin et Claire Dupont');
     }
 
     // ---------- Mails (un par titulaire, jamais à un invité) ----------
@@ -311,7 +370,7 @@ class GuestBookingTest extends TestCase
         Mail::assertQueued(CourseUpdated::class, 3);
         Mail::assertQueued(CourseUpdated::class, function (CourseUpdated $mail) {
             return $mail->hasTo('alice@test.be')
-                && str_contains($mail->render(), 'Vos places sont confirmées : vous, Bob Martin, Claire Dupont.');
+                && str_contains($mail->render(), 'Personnes ajoutées : Bob Martin et Claire Dupont.');
         });
     }
 
@@ -398,7 +457,8 @@ class GuestBookingTest extends TestCase
     public function test_les_conditions_et_la_confidentialite_parlent_des_personnes_ajoutees(): void
     {
         $this->get(route('legal.notice'))
-            ->assertSee('vous pouvez ajouter d', false)
+            ->assertSee("vous pouvez ajouter jusqu'à 5 autres personnes", false)
+            ->assertSee('les suivantes sont inscrites sur la liste d', false)
             ->assertSee('y compris celle d', false); // carte papier
 
         $this->get(route('legal.privacy'))->assertSee('Personnes ajoutées à une réservation');
@@ -424,8 +484,10 @@ class GuestBookingTest extends TestCase
     public function test_apres_un_refus_les_noms_tapes_sont_renvoyes_a_la_modale(): void
     {
         $course = $this->makeCourse(capacity: 2);
+        $this->bookWithGuests($course, []); // Alice déjà inscrite
 
-        $this->bookWithGuests($course, [['Bob', 'Martin'], ['Claire', 'Dupont']]); // 3 personnes pour 2 places
+        $this->bookWithGuests($course, [['Bob', 'Martin'], ['Claire', 'Dupont']]) // refusé : doublon
+            ->assertSessionHas('booking_error');
 
         // json_encode puis échappement HTML : les guillemets deviennent &quot;
         $this->get('/')->assertSee('data-old-guests="[{&quot;first_name&quot;:&quot;Bob&quot;', false);

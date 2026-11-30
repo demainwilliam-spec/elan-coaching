@@ -72,7 +72,7 @@
                                     Liste d'attente (n°{{ $booking->waitingPosition() }})
                                 @endif
                                 @if ($booking->guests->isNotEmpty())
-                                    <span class="data-table-muted">+ {{ $booking->guests->map->name->join(', ') }}</span>
+                                    <span class="data-table-muted">+ {{ $booking->guestsWithStatus() }}</span>
                                 @endif
                             </td>
                             <td class="data-table-action">
