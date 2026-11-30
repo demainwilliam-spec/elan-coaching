@@ -28,14 +28,14 @@ class BookingController extends Controller
 
         $when = $course->starts_at->translatedFormat('l j F \à H\hi'); // ex. "mercredi 28 octobre à 18h30"
 
-        // Noms des invités : "Bob Martin et Claire Dupont" (join : le dernier séparateur est « et »)
-        $guestNames = $booking->guests->map->name->join(', ', ' et ');
+        $message = $booking->waitingPosition() !== null
+            ? "Le cours {$course->title} du {$when} est complet : vous êtes n°{$booking->waitingPosition()} sur la liste d'attente. Vous serez prévenu(e) par mail si une place se libère."
+            : "C'est réservé ! Votre place pour le cours {$course->title} du {$when} est confirmée.";
 
-        $message = match (true) {
-            $booking->waitingPosition() !== null => "Le cours {$course->title} du {$when} est complet : vous êtes n°{$booking->waitingPosition()} sur la liste d'attente. Vous serez prévenu(e) par mail si une place se libère.",
-            $guestNames !== '' => "C'est réservé ! Vos places pour le cours {$course->title} du {$when} sont confirmées : vous et {$guestNames}.",
-            default => "C'est réservé ! Votre place pour le cours {$course->title} du {$when} est confirmée.",
-        };
+        // Invités : chacun avec sa situation, ex. « Bob Martin et Claire Dupont (liste d'attente, n°2) »
+        if ($booking->guests->isNotEmpty()) {
+            $message .= " Personnes ajoutées : {$booking->guestsWithStatus()}.";
+        }
 
         // Clé "booking_success" (et pas "success") : celle-ci est déjà lue par le formulaire de contact
         return redirect('/#cours')->with('booking_success', $message);

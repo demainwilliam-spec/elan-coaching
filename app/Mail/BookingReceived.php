@@ -32,11 +32,17 @@ class BookingReceived extends Mailable implements ShouldQueueAfterCommit
         $course = $this->booking->course;
         $date = $course->starts_at->translatedFormat('j F');
 
-        return new Envelope(
-            subject: $this->booking->status === BookingStatus::Confirmed
-                ? ($this->booking->guests->isNotEmpty() ? 'Réservations confirmées' : 'Réservation confirmée')." : {$course->title} du {$date}"
-                : "Liste d'attente : {$course->title} du {$date}",
-        );
+        $guests = $this->booking->guests;
+
+        // match (true) : la première condition vraie l'emporte
+        $subject = match (true) {
+            $this->booking->status === BookingStatus::Waiting => "Liste d'attente",
+            // Tout le groupe confirmé (every() : vrai si tous les invités le sont)
+            $guests->isNotEmpty() && $guests->every('status', BookingStatus::Confirmed) => 'Réservations confirmées',
+            default => 'Réservation confirmée',
+        };
+
+        return new Envelope(subject: "{$subject} : {$course->title} du {$date}");
     }
 
     public function content(): Content

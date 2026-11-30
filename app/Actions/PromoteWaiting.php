@@ -36,10 +36,14 @@ class PromoteWaiting
         foreach ($promoted as $booking) {
             $booking->update(['status' => BookingStatus::Confirmed]);
 
-            // ShouldQueueAfterCommit : mis en queue seulement au COMMIT de la transaction de l'appelant.
-            // hasEmail() : par sécurité, une personne sans adresse ne peut pas être en attente (BookCourse le refuse)
-            if ($booking->hasEmail()) {
-                Mail::to($booking->email)->send(new BookingPromoted($booking));
+            // Qui prévenir : la personne elle-même, ou le titulaire pour un invité (qui n'a pas d'adresse).
+            // Invité dont le titulaire a été retiré par le coach : personne à prévenir.
+            // (Une inscription du coach sans adresse ne peut pas être en attente : BookCourse le refuse)
+            $recipient = $booking->isGuest() ? $booking->holder : $booking;
+
+            // ShouldQueueAfterCommit : mis en queue seulement au COMMIT de la transaction de l'appelant
+            if ($recipient?->hasEmail()) {
+                Mail::to($recipient->email)->send(new BookingPromoted($booking));
             }
         }
 

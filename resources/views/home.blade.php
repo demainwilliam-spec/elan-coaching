@@ -194,10 +194,12 @@
 
         {{-- Modale de réservation : une seule pour tous les cours, remplie par booking-dialog.js --}}
         {{-- data-reopen-course : présent seulement après une erreur → le JS rouvre la modale sur ce cours --}}
+        {{-- data-max-guests : limite lue par booking-dialog.js, écrite une seule fois (Booking::MAX_GUESTS) --}}
         <dialog class="booking-dialog" aria-labelledby="booking-dialog-title" data-booking-dialog
+            data-max-guests="{{ \App\Models\Booking::MAX_GUESTS }}"
             @if (session('booking_error'))
                 data-reopen-course="{{ old('booking.course_id') }}"
-                {{-- Invités tapés avant le refus (ex. plus assez de places) : le JS recrée leurs lignes.
+                {{-- Invités tapés avant le refus (ex. déjà inscrit) : le JS recrée leurs lignes.
                      json_encode → texte JSON ; {{ }} l'échappe pour l'attribut, le navigateur le rend tel quel au JS --}}
                 data-old-guests="{{ json_encode(old('booking.guests', [])) }}"
             @endif
@@ -244,8 +246,8 @@
                         Au nom de <strong>{{ $client->name }}</strong> ({{ $client->email }})
                     </p>
 
-                    {{-- Invités (personnes sans compte), seulement sur des places libres. hidden : sans JS,
-                         on réserve seul comme avant ; booking-dialog.js affiche le bloc s'il reste au moins 2 places --}}
+                    {{-- Invités (personnes sans compte) : places libres dans l'ordre, puis liste d'attente. hidden : sans JS,
+                         on réserve seul comme avant ; booking-dialog.js affiche le bloc --}}
                     <div class="booking-guests" data-booking-guests hidden>
                         {{-- Les lignes ajoutées par le JS arrivent ici --}}
                         <div class="booking-guest-list" data-booking-guest-list></div>

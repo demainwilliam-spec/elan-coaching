@@ -9,8 +9,10 @@ if (dialog) {
     const part = (name) => dialog.querySelector(`[data-booking-${name}]`);
 
     // ---------- Invités (personnes ajoutées, sans compte) ----------
-    // Seulement sur des places libres : maxGuests = places libres - 1 (une place est pour la personne qui réserve)
-    let maxGuests = 0;
+    // Au plus maxGuests (Booking::MAX_GUESTS, lu dans data-max-guests). Places libres dans l'ordre :
+    // la personne qui réserve d'abord, puis les invités ; les suivants vont en liste d'attente
+    const maxGuests = Number(dialog.dataset.maxGuests);
+    let placesLeft = 0;
     let isFull = false;
     const guestList = part('guest-list');
 
@@ -19,25 +21,37 @@ if (dialog) {
     // Après chaque ajout / retrait : lien « Ajouter » visible ou non, phrase d'aide, texte du bouton
     const updateGuests = () => {
         const count = guestRows().length;
-        const remaining = maxGuests - count;
         const plural = (n) => (n > 1 ? 's' : '');
+        // Invités qui auront une place : les places libres moins celle de la personne qui réserve (jamais moins de 0)
+        const seated = Math.max(0, Math.min(count, placesLeft - 1));
+        const waiting = count - seated;
 
-        part('add-guest').hidden = remaining <= 0;
+        part('add-guest').hidden = count >= maxGuests;
 
+        let hint;
         if (count === 0) {
-            part('guests-hint').textContent = `Vous venez avec quelqu'un ? Vous pouvez ajouter jusqu'à ${maxGuests} personne${plural(maxGuests)}, sans compte.`;
-        } else if (remaining >= 0) {
-            part('guests-hint').textContent = remaining > 0
-                ? `Encore ${remaining} place${plural(remaining)} libre${plural(remaining)}.`
-                : 'Votre groupe occupe toutes les places libres.';
+            hint = `Vous venez avec quelqu'un ? Vous pouvez ajouter jusqu'à ${maxGuests} personnes, sans compte.`;
+        } else if (waiting === 0) {
+            hint = count > 1 ? 'Toutes ces personnes ont une place.' : 'Cette personne a une place.';
+        } else if (isFull) {
+            hint = count > 1
+                ? "Cours complet : ces personnes iront sur la liste d'attente, à votre suite."
+                : "Cours complet : cette personne ira sur la liste d'attente, à votre suite.";
         } else {
-            // Après un refus : des places ont été prises entre-temps
-            part('guests-hint').textContent = `Il n'y a plus assez de places : retirez ${-remaining} personne${plural(-remaining)}.`;
+            // Groupe plus grand que les places libres : les dernières personnes ajoutées attendent
+            hint = `Il ne reste que ${placesLeft} place${plural(placesLeft)} : `
+                + (waiting > 1
+                    ? `les ${waiting} dernières personnes iront sur la liste d'attente.`
+                    : "la dernière personne ira sur la liste d'attente.");
         }
+        if (count >= maxGuests) {
+            hint += ` (${maxGuests} personnes au maximum.)`;
+        }
+        part('guests-hint').textContent = hint;
 
         part('submit').textContent = isFull
             ? "Rejoindre la liste d'attente"
-            : count > 0 ? `Confirmer ${count + 1} places` : 'Confirmer la réservation';
+            : count > 0 ? `Réserver pour ${count + 1} personnes` : 'Confirmer la réservation';
     };
 
     // Renumérote les lignes 0, 1, 2... : le serveur refuse les trous (règle "list" de BookingRequest).
@@ -81,8 +95,9 @@ if (dialog) {
 
     const fill = (button) => {
         // dataset : accès aux attributs data-* (data-course-id → dataset.courseId)
-        const { courseId, action, title, when, location, description, full, placesLeft } = button.dataset;
+        const { courseId, action, title, when, location, description, full } = button.dataset;
         isFull = full === '1';
+        placesLeft = Number(button.dataset.placesLeft);
 
         // Le formulaire n'existe que pour un compte confirmé (visiteur : boutons de connexion à la place)
         if (form) {
@@ -90,9 +105,8 @@ if (dialog) {
             part('course-id').value = courseId;
 
             // Nouveau cours choisi : on repart sans invité
-            maxGuests = isFull ? 0 : Number(placesLeft) - 1;
             guestList.replaceChildren(); // replaceChildren() sans argument : vide l'élément
-            part('guests').hidden = maxGuests < 1; // complet ou dernière place : pas d'invité possible
+            part('guests').hidden = false; // invités toujours possibles, même sur un cours complet (liste d'attente)
             updateGuests();
         }
 
@@ -140,11 +154,11 @@ if (dialog) {
             open(button, true);
 
             // Invités tapés avant le refus : on recrée leurs lignes pour ne pas tout retaper
-            // (seulement si le cours accepte encore des invités ; sinon le message d'erreur explique pourquoi)
-            if (form && maxGuests >= 1) {
+            // (slice : jamais plus que la limite, même si la page renvoyée en contenait davantage)
+            if (form) {
                 const oldGuests = JSON.parse(dialog.dataset.oldGuests || '[]');
                 // Array.isArray : old() renvoie ce qui a été envoyé, pas forcément une liste
-                (Array.isArray(oldGuests) ? oldGuests : []).forEach((guest) => addGuest(guest, false));
+                (Array.isArray(oldGuests) ? oldGuests : []).slice(0, maxGuests).forEach((guest) => addGuest(guest, false));
             }
         } else {
             // Le cours n'est plus dans l'agenda (il a commencé entre-temps) : on affiche l'erreur
