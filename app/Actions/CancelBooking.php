@@ -23,11 +23,11 @@ class CancelBooking
      * Annulée par le titulaire lui-même, elle emporte celles de ses invités (sinon ils resteraient inscrits
      * sans personne pour les gérer) ; chaque place libérée fait monter quelqu'un de la liste d'attente.
      *
-     * @param  bool  $byCoach  retrait par le coach : pas de limite de midi, la personne est prévenue par mail,
+     * @param  bool  $byCoach  retrait par le coach : sans limite d'heure (même après le cours), la personne est prévenue par mail,
      *                         et seule la personne visée est retirée (ses invités gardent leur place)
      * @return Booking|null la réservation promue, ou null si personne ne l'a été
      *
-     * @throws BookingException si l'heure limite (midi le jour du cours) est passée ou si la réservation est déjà annulée
+     * @throws BookingException si l'heure limite (le début du cours) est passée ou si la réservation est déjà annulée
      */
     public function handle(Booking $booking, bool $byCoach = false): ?Booking
     {

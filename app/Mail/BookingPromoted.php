@@ -10,7 +10,8 @@ use Illuminate\Mail\Mailables\Content;
 use Illuminate\Mail\Mailables\Envelope;
 use Illuminate\Queue\SerializesModels;
 
-// Envoyé à la personne qui sort de la liste d'attente quand une place se libère (cf. CancelBooking)
+// Envoyé à la personne qui sort de la liste d'attente quand une place se libère (cf. PromoteWaiting).
+// Pour un invité promu, $booking est l'invité, et le mail part à son titulaire
 class BookingPromoted extends Mailable implements ShouldQueueAfterCommit
 {
     use Queueable, SerializesModels;
@@ -26,8 +27,12 @@ class BookingPromoted extends Mailable implements ShouldQueueAfterCommit
     {
         $course = $this->booking->course;
 
+        $date = $course->starts_at->translatedFormat('j F');
+
         return new Envelope(
-            subject: "Une place s'est libérée : vous êtes inscrit(e) au cours {$course->title} du {$course->starts_at->translatedFormat('j F')}",
+            subject: $this->booking->isGuest()
+                ? "Une place s'est libérée pour {$this->booking->name} au cours {$course->title} du {$date}"
+                : "Une place s'est libérée : vous êtes inscrit(e) au cours {$course->title} du {$date}",
         );
     }
 

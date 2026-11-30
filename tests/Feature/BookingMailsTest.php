@@ -30,7 +30,7 @@ class BookingMailsTest extends TestCase
         return Course::create([
             'title' => 'Cross-training',
             'location' => 'Salle de test',
-            'starts_at' => now()->addDays(3)->setTime(18, 0), // heure fixe : un cours avant midi fermerait l'annulation à son début
+            'starts_at' => now()->addDays(3)->setTime(18, 0),
             'duration_minutes' => 60,
             'capacity' => $capacity,
         ]);
@@ -73,9 +73,8 @@ class BookingMailsTest extends TestCase
         $mail->assertDontSeeInHtml('Alice Test');
         $mail->assertSeeInHtml('Votre place est confirmée');
         $mail->assertSeeInHtml(route('bookings.cancel', $booking->cancel_token));
-        $mail->assertSeeInHtml(config('coach.phone.display')); // numéro du coach en cas d'urgence
-        // Heure limite en toutes lettres : « jusqu'au mardi 3 novembre à 12h00 »
-        $mail->assertSeeInHtml('jusqu\'au '.$booking->course->starts_at->translatedFormat('l j F').' à 12h00', false);
+        $mail->assertSeeInHtml('Annulation possible jusqu\'au début du cours', false);
+        $mail->assertDontSeeInHtml('midi');
     }
 
     public function test_seule_une_place_confirmee_rappelle_la_regle_de_la_carte(): void
@@ -84,8 +83,8 @@ class BookingMailsTest extends TestCase
         $alice = $this->book($course, 'Alice');
         $bob = $this->book($course, 'Bob');
 
-        (new BookingReceived($alice))->assertSeeInHtml('si vous avez une carte');
-        (new BookingReceived($bob))->assertDontSeeInHtml('si vous avez une carte');
+        (new BookingReceived($alice))->assertSeeInHtml('Si vous avez une carte, une absence sans annulation y sera cochée.');
+        (new BookingReceived($bob))->assertDontSeeInHtml('Si vous avez une carte');
     }
 
     public function test_le_mail_de_liste_d_attente_donne_la_position(): void

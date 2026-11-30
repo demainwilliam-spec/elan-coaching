@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Booking;
 use App\Models\Client;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Contracts\Validation\Validator;
@@ -43,8 +44,9 @@ class BookingRequest extends FormRequest
     public function rules(): array
     {
         return [
-            // list : indices 0, 1, 2... sans trou (un tableau "à clés" bricolé est refusé)
-            'booking.guests' => 'nullable|array|list',
+            // list : indices 0, 1, 2... sans trou (un tableau "à clés" bricolé est refusé) ;
+            // max : au plus Booking::MAX_GUESTS éléments (pour un tableau, max compte les éléments)
+            'booking.guests' => 'nullable|array|list|max:'.Booking::MAX_GUESTS,
             'booking.guests.*' => 'array:first_name,last_name', // seulement ces deux champs
             'booking.guests.*.first_name' => 'required|string|max:100',
             'booking.guests.*.last_name' => 'required|string|max:100',
@@ -52,15 +54,18 @@ class BookingRequest extends FormRequest
     }
 
     /**
-     * Champs invités incomplets (le formulaire les rend obligatoires, donc rare) : même retour à l'agenda
+     * Invités trop nombreux ou incomplets (le formulaire l'empêche, donc rare) : même retour à l'agenda
      * que les autres refus, pour que la modale se rouvre avec le message.
      */
     protected function failedValidation(Validator $validator): void
     {
-        throw new HttpResponseException(redirect('/#cours')->withInput()->with(
-            'booking_error',
-            'Indiquez le prénom et le nom de chaque personne ajoutée.',
-        ));
+        // errors()->has('booking.guests') : l'erreur porte sur la liste elle-même (trop d'éléments),
+        // pas sur un des champs (booking.guests.0.first_name...)
+        $message = $validator->errors()->has('booking.guests')
+            ? 'Vous pouvez ajouter au maximum '.Booking::MAX_GUESTS.' personnes.'
+            : 'Indiquez le prénom et le nom de chaque personne ajoutée.';
+
+        throw new HttpResponseException(redirect('/#cours')->withInput()->with('booking_error', $message));
     }
 
     /**

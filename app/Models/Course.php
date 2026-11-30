@@ -10,10 +10,6 @@ use Illuminate\Support\Carbon;
 
 class Course extends Model
 {
-    // Constante de classe : la règle métier est écrite une seule fois (Course::CANCELLATION_DEADLINE_TIME)
-    // Annulation en ligne jusqu'à midi le jour du cours (heure belge, cf. config/app.php)
-    public const CANCELLATION_DEADLINE_TIME = '12:00';
-
     // Champs dont la modification concerne les inscrits : ils sont prévenus par mail (cf. UpdateCourse)
     public const NOTIFIABLE_FIELDS = ['starts_at', 'duration_minutes', 'location'];
 
@@ -67,14 +63,14 @@ class Course extends Model
         return $this->placesLeft() === 0;
     }
 
-    // Dernier moment pour annuler en ligne : midi le jour du cours.
-    // min() : garde-fou pour un cours avant midi (le coach n'en donne pas) → jamais après le début du cours
+    // Dernier moment pour annuler en ligne : le début du cours (demande du coach, 30/11/2026 ; avant : midi le jour du cours).
+    // Une place libérée au dernier moment va quand même à la 1re personne en attente (mail) ;
+    // si elle ne peut pas venir, le coach ne coche pas sa carte (géré hors du site).
+    // Méthode gardée (plutôt que starts_at partout) : la règle reste écrite à un seul endroit
     public function cancellationDeadline(): Carbon
     {
-        // copy() : setTimeFromTimeString() modifierait sinon starts_at lui-même (objet Carbon partagé)
-        $noon = $this->starts_at->copy()->setTimeFromTimeString(self::CANCELLATION_DEADLINE_TIME);
-
-        return $noon->min($this->starts_at);
+        // copy() : renvoie une copie, pour qu'une modification de la date limite ne change pas starts_at
+        return $this->starts_at->copy();
     }
 
     public function cancellationIsOpen(): bool

@@ -72,16 +72,18 @@
                                     Liste d'attente (n°{{ $booking->waitingPosition() }})
                                 @endif
                                 @if ($booking->guests->isNotEmpty())
-                                    <span class="data-table-muted">+ {{ $booking->guests->map->name->join(', ') }}</span>
+                                    <span class="data-table-muted">+ {{ $booking->guestsWithStatus() }}</span>
                                 @endif
                             </td>
                             <td class="data-table-action">
-                                {{-- Même règle que la page d'annulation : en ligne jusqu'à midi le jour du cours --}}
+                                {{-- Même règle que la page d'annulation : en ligne jusqu'au début du cours.
+                                     Le tableau ne montre que les cours à venir : le bouton est donc toujours là
+                                     (sauf si le cours commence pendant que la page s'affiche) --}}
                                 @if ($course->cancellationIsOpen())
                                     {{-- La page d'annulation existante (lien des mails) : confirmation, heure limite, promotion... --}}
                                     <a href="{{ route('bookings.cancel', $booking->cancel_token) }}" class="btn btn-small btn-secondary">Annuler</a>
                                 @else
-                                    <span class="data-table-muted">Délai dépassé : contactez le coach</span>
+                                    <span class="data-table-muted">Cours commencé</span>
                                 @endif
                             </td>
                         </tr>
