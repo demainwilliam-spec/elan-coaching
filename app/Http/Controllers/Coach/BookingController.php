@@ -84,7 +84,7 @@ class BookingController extends Controller
         $holder = $booking->holder; // lu avant le retrait : pour un invité, c'est son titulaire qui est prévenu
 
         try {
-            // byCoach: true → argument nommé : pas de limite de midi, et la personne est prévenue par mail
+            // byCoach: true → argument nommé : pas de limite d'heure, et la personne est prévenue par mail
             $promoted = $cancelBooking->handle($booking, byCoach: true);
         } catch (BookingException $e) {
             return back()->with('status', $e->getMessage()); // déjà retiré (double clic)

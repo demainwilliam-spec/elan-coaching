@@ -279,9 +279,7 @@
                     </p>
 
                     <p class="booking-notice">
-                        Annulation en ligne possible jusqu'à midi le jour du cours.
-                        En cas d'urgence passé ce délai, contactez le coach au
-                        <a href="tel:{{ config('coach.phone.link') }}">{{ config('coach.phone.display') }}</a>.
+                        Annulation en ligne possible jusqu'au début du cours.
                     </p>
 
                     <p class="booking-notice">

@@ -266,11 +266,11 @@ class GuestBookingTest extends TestCase
             ->assertSee('Garder ma réservation');
     }
 
-    public function test_un_invite_ne_peut_plus_etre_annule_apres_midi(): void
+    public function test_un_invite_ne_peut_plus_etre_annule_une_fois_le_cours_commence(): void
     {
         $holder = $this->makeGroupWithWaitingList();
         $bob = $holder->guests->firstWhere('first_name', 'Bob');
-        $this->travelTo($holder->course->starts_at->copy()->setTime(13, 0)); // le jour du cours, 13h
+        $this->travelTo($holder->course->starts_at->copy()->addMinute()); // 1 minute après le début
 
         $this->post(route('bookings.destroy', $bob->cancel_token))
             ->assertRedirect(route('bookings.cancel', $holder->cancel_token))

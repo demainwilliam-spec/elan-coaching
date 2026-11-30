@@ -66,18 +66,15 @@ class AccountReservationsTest extends TestCase
             ->assertSee('Aucune réservation à venir.');
     }
 
-    public function test_le_bouton_annuler_disparait_apres_midi_le_jour_du_cours(): void
+    public function test_le_bouton_annuler_reste_jusqu_au_debut_du_cours(): void
     {
-        $this->travelTo(now()->setTime(13, 0));
         $client = Client::factory()->create(['email' => 'alice@test.be']);
-        $open = (new BookCourse)->handle($this->makeCourse('Dans 3 jours', '+3 days'), 'Alice', 'Test', 'alice@test.be', $client);
-        $closed = (new BookCourse)->handle($this->makeCourse('Ce soir', '+5 hours'), 'Alice', 'Test', 'alice@test.be', $client);
+        $soon = (new BookCourse)->handle($this->makeCourse('Dans 5 minutes', '+5 minutes'), 'Alice', 'Test', 'alice@test.be', $client);
 
         $this->actingAs($client, 'client')
             ->get(route('account.show'))
-            ->assertSee(route('bookings.cancel', $open->cancel_token))
-            ->assertDontSee(route('bookings.cancel', $closed->cancel_token))
-            ->assertSee('Délai dépassé : contactez le coach');
+            ->assertSee(route('bookings.cancel', $soon->cancel_token))
+            ->assertDontSee('Cours commencé');
     }
 
     public function test_annuler_depuis_mon_compte_ramene_au_compte(): void

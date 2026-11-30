@@ -53,9 +53,7 @@
                 <div class="form-alert form-alert-error">{{ session('cancel_error') }}</div>
             @elseif (! $course->cancellationIsOpen())
                 <div class="form-alert form-alert-error">
-                    L'annulation en ligne n'est possible que jusqu'à midi le jour du cours.
-                    En cas d'urgence, contactez le coach au
-                    <a href="tel:{{ config('coach.phone.link') }}">{{ config('coach.phone.display') }}</a>.
+                    Ce cours a commencé : il n'est plus possible d'annuler en ligne.
                 </div>
             @endif
 

@@ -51,7 +51,7 @@ class BookingException extends Exception
 
     public static function cancellationClosed(): self
     {
-        return new self('L\'annulation en ligne n\'est possible que jusqu\'à midi le jour du cours. En cas d\'urgence, contactez le coach au '.config('coach.phone.display').'.');
+        return new self('Ce cours a commencé : il n\'est plus possible d\'annuler en ligne.');
     }
 
     public static function alreadyCancelled(): self
