@@ -14,8 +14,7 @@
 </table>
 
 <p style="margin: 24px 0 8px; font-size: 14px; color: #555;">
-    {{-- Date limite en toutes lettres : « jusqu'au mardi 3 novembre à 12h00 » --}}
-    Un empêchement ? Annulation possible jusqu'au {{ $course->cancellationDeadline()->translatedFormat('l j F \à H\hi') }} :
+    Un empêchement ? Annulation possible jusqu'au début du cours :
     {{-- Groupe : le même lien permet de n'annuler qu'une des personnes ajoutées --}}
     @if ($booking->guests->isNotEmpty())
         pour tout le groupe ou seulement pour une des personnes ajoutées.
@@ -30,11 +29,6 @@
 {{-- Seulement pour une place confirmée : une personne en liste d'attente n'a pas encore de place --}}
 @if ($booking->status === \App\Enums\BookingStatus::Confirmed)
     <p style="margin: 16px 0 0; font-size: 14px; color: #555;">
-        Passé ce délai, si vous avez une carte, ce cours y sera coché même en cas d'absence.
+        Si vous avez une carte, une absence sans annulation y sera cochée.
     </p>
 @endif
-
-<p style="margin: 16px 0 0; font-size: 14px; color: #555;">
-    En cas d'urgence passé ce délai, contactez le coach au
-    <a href="tel:{{ config('coach.phone.link') }}" style="color: #555;">{{ config('coach.phone.display') }}</a>.
-</p>

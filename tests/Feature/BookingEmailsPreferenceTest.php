@@ -122,7 +122,7 @@ class BookingEmailsPreferenceTest extends TestCase
 
         (new CancelBooking)->handle($first);
 
-        // Place due passé midi : la personne promue doit le savoir, même sans mails de confirmation
+        // Place obtenue (parfois au dernier moment) : la personne promue doit le savoir, même sans mails de confirmation
         Mail::assertQueued(BookingPromoted::class, fn (BookingPromoted $mail) => $mail->hasTo('alice@test.be'));
     }
 }
